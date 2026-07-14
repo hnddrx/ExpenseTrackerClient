@@ -28,6 +28,7 @@ import dayjs from "dayjs";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -249,6 +250,7 @@ function TransferDialog({
 
 export function TransfersPage() {
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingTransfer, setEditingTransfer] = useState<TransferDto | null>(null);
   const [deletingTransfer, setDeletingTransfer] = useState<TransferDto | null>(null);
@@ -355,6 +357,17 @@ export function TransfersPage() {
     setDialogOpen(true);
   };
 
+  useEffect(() => {
+    if (searchParams.get("new") !== "1") {
+      return;
+    }
+
+    setEditingTransfer(null);
+    setFormError(null);
+    setDialogOpen(true);
+    setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams]);
+
   const refresh = () => {
     void transfersQuery.refetch();
     void accountsQuery.refetch();
@@ -409,7 +422,7 @@ export function TransfersPage() {
         ) : (
           <>
             <Box sx={{ overflowX: "auto" }}>
-              <Table>
+              <Table className="mobile-card-table">
                 <TableHead>
                   <TableRow>
                     <SortableTableCell sortKey="transferDate" activeKey={sortKey} direction={sortDirection} onSort={handleSort}>
@@ -431,22 +444,22 @@ export function TransfersPage() {
                 <TableBody>
                   {pageRows.map((transfer) => (
                     <TableRow key={transfer.id} hover>
-                      <TableCell>{formatDate(transfer.transferDate)}</TableCell>
-                      <TableCell>
+                      <TableCell data-label="Date">{formatDate(transfer.transferDate)}</TableCell>
+                      <TableCell data-label="From">
                         <Typography fontWeight={800}>{transfer.fromAccount}</Typography>
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label="To">
                         <Typography fontWeight={800}>{transfer.toAccount}</Typography>
                       </TableCell>
-                      <TableCell align="right" sx={{ fontWeight: 900 }}>
+                      <TableCell data-label="Amount" align="right" sx={{ fontWeight: 900 }}>
                         {formatCurrency(transfer.amount)}
                       </TableCell>
-                      <TableCell sx={{ maxWidth: 320 }}>
+                      <TableCell data-label="Notes" sx={{ maxWidth: 320 }}>
                         <Typography variant="body2" color="text.secondary" noWrap>
                           {transfer.notes || "-"}
                         </Typography>
                       </TableCell>
-                      <TableCell align="right">
+                      <TableCell data-label="Actions" align="right">
                         <Tooltip title="Edit transfer">
                           <IconButton
                             aria-label={`Edit transfer ${transfer.id}`}

@@ -14,23 +14,33 @@ export function PageHeader({ title, eyebrow, action }: PageHeaderProps) {
       sx={{
         display: "flex",
         flexDirection: { xs: "column", sm: "row" },
-        alignItems: { xs: "stretch", sm: "center" },
+        alignItems: { xs: "stretch", sm: "flex-end" },
         justifyContent: "space-between",
         gap: 2,
-        mb: 3
+        mb: { xs: 2.5, sm: 3.25 }
       }}
     >
       <Box sx={{ minWidth: 0 }}>
         {eyebrow && (
-          <Typography variant="body2" color="text.secondary" fontWeight={700}>
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            fontWeight={750}
+            sx={{ mb: 0.5 }}
+          >
             {eyebrow}
           </Typography>
         )}
-        <Typography variant="h4" component="h1" fontWeight={800}>
+        <Typography
+          variant="h4"
+          component="h1"
+          fontWeight={850}
+          sx={{ fontSize: { xs: "1.85rem", sm: "2.15rem" }, letterSpacing: "-0.035em" }}
+        >
           {title}
         </Typography>
       </Box>
-      {action}
+      {action && <Box sx={{ flexShrink: 0 }}>{action}</Box>}
     </Box>
   );
 }

@@ -1,14 +1,23 @@
 import axios from "axios";
 import dayjs from "dayjs";
 import type { ProblemDetails } from "../types/api";
+import { currencyOptions, type CurrencyCode } from "../contexts/PreferencesContext";
 
-export const currencyFormatter = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD"
-});
+const currencyKey = "expense-tracker:currency";
 
-export function formatCurrency(value: number) {
-  return currencyFormatter.format(value ?? 0);
+export function getSelectedCurrency(): CurrencyCode {
+  const saved = localStorage.getItem(currencyKey) as CurrencyCode | null;
+  return currencyOptions.some((option) => option.code === saved) ? saved! : "USD";
+}
+
+export function formatCurrency(value: number, currency = getSelectedCurrency()) {
+  const option = currencyOptions.find((item) => item.code === currency) ?? currencyOptions[0];
+
+  return new Intl.NumberFormat(option.locale, {
+    style: "currency",
+    currency: option.code,
+    maximumFractionDigits: option.code === "JPY" ? 0 : 2
+  }).format(value ?? 0);
 }
 
 export function formatPercent(value: number) {

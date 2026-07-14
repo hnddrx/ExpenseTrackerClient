@@ -591,7 +591,7 @@ export function RecurringTransactionsPage() {
         ) : (
           <>
             <Box sx={{ overflowX: "auto" }}>
-              <Table>
+              <Table className="mobile-card-table">
                 <TableHead>
                   <TableRow>
                     <SortableTableCell sortKey="nextRunDate" activeKey={sortKey} direction={sortDirection} onSort={handleSort}>
@@ -621,12 +621,12 @@ export function RecurringTransactionsPage() {
                 <TableBody>
                   {pageRows.map((item) => (
                     <TableRow key={item.id} hover>
-                      <TableCell>{formatDate(item.nextRunDate)}</TableCell>
-                      <TableCell>
+                      <TableCell data-label="Next Run">{formatDate(item.nextRunDate)}</TableCell>
+                      <TableCell data-label="Category">
                         <Typography fontWeight={800}>{item.category}</Typography>
                       </TableCell>
-                      <TableCell>{item.account}</TableCell>
-                      <TableCell>
+                      <TableCell data-label="Account">{item.account}</TableCell>
+                      <TableCell data-label="Type">
                         <Chip
                           size="small"
                           label={item.type === TransactionType.Income ? "Income" : "Expense"}
@@ -634,11 +634,11 @@ export function RecurringTransactionsPage() {
                           variant="outlined"
                         />
                       </TableCell>
-                      <TableCell>{item.dayOfMonth}</TableCell>
-                      <TableCell align="right" sx={{ fontWeight: 900 }}>
+                      <TableCell data-label="Day">{item.dayOfMonth}</TableCell>
+                      <TableCell data-label="Amount" align="right" sx={{ fontWeight: 900 }}>
                         {formatCurrency(item.amount)}
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label="Status">
                         <Chip
                           size="small"
                           label={item.isActive ? "Active" : "Inactive"}
@@ -646,7 +646,7 @@ export function RecurringTransactionsPage() {
                           variant="outlined"
                         />
                       </TableCell>
-                      <TableCell align="right">
+                      <TableCell data-label="Actions" align="right">
                         <Tooltip title="Edit schedule">
                           <IconButton aria-label={`Edit schedule ${item.id}`} onClick={() => openEdit(item)}>
                             <EditIcon fontSize="small" />

@@ -76,8 +76,18 @@ export function AuthProvider({ children }: PropsWithChildren) {
     return response;
   }, []);
 
-  const register = useCallback((payload: RegisterUserDto) => {
-    return authService.register(payload);
+  const register = useCallback(async (payload: RegisterUserDto) => {
+    const response = await authService.register(payload);
+
+    if (response.success && response.token) {
+      setStoredToken(response.token);
+      setState({
+        token: response.token,
+        user: getUserFromToken(response.token)
+      });
+    }
+
+    return response;
   }, []);
 
   const isAuthenticated = Boolean(
