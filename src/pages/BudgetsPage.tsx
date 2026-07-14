@@ -534,7 +534,7 @@ export function BudgetsPage() {
         ) : (
           <>
             <Box sx={{ overflowX: "auto" }}>
-              <Table>
+              <Table className="mobile-card-table">
                 <TableHead>
                   <TableRow>
                     <SortableTableCell sortKey="category" activeKey={sortKey} direction={sortDirection} onSort={handleSort}>
@@ -567,7 +567,7 @@ export function BudgetsPage() {
 
                     return (
                       <TableRow key={budget.id} hover>
-                        <TableCell>
+                        <TableCell data-label="Category">
                           <Stack direction="row" spacing={1.25} alignItems="center">
                             <Box
                               sx={{
@@ -582,11 +582,11 @@ export function BudgetsPage() {
                             <Typography fontWeight={800}>{budget.category}</Typography>
                           </Stack>
                         </TableCell>
-                        <TableCell>{formatMonth(budget.year, budget.month)}</TableCell>
-                        <TableCell align="right" sx={{ fontWeight: 900 }}>
+                        <TableCell data-label="Period">{formatMonth(budget.year, budget.month)}</TableCell>
+                        <TableCell data-label="Budget" align="right" sx={{ fontWeight: 900 }}>
                           {formatCurrency(budget.amount)}
                         </TableCell>
-                        <TableCell sx={{ minWidth: 190 }}>
+                        <TableCell data-label="Utilization" sx={{ minWidth: 190 }}>
                           <Stack spacing={0.75}>
                             <LinearProgress
                               variant="determinate"
@@ -601,7 +601,7 @@ export function BudgetsPage() {
                             </Typography>
                           </Stack>
                         </TableCell>
-                        <TableCell>
+                        <TableCell data-label="Status">
                           <Chip
                             size="small"
                             label={status}
@@ -609,7 +609,7 @@ export function BudgetsPage() {
                             variant="outlined"
                           />
                         </TableCell>
-                        <TableCell align="right">
+                        <TableCell data-label="Actions" align="right">
                           <Tooltip title="Edit budget">
                             <IconButton
                               aria-label={`Edit ${budget.category} budget`}

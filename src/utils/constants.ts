@@ -3,14 +3,14 @@ import { AccountType } from "../types/account";
 import { FinancialGoalStatus } from "../types/financialGoal";
 
 export const chartColors = [
-  "#2563eb",
-  "#16a34a",
-  "#f59e0b",
-  "#dc2626",
-  "#7c3aed",
-  "#0891b2",
-  "#db2777",
-  "#475569"
+  "#2F6B5F",
+  "#C98248",
+  "#6B7FA3",
+  "#B85C5C",
+  "#7A6FA6",
+  "#4F8C8A",
+  "#B06F8A",
+  "#758078"
 ];
 
 export const transactionTypeOptions = [

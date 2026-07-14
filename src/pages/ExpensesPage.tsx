@@ -29,6 +29,7 @@ import dayjs from "dayjs";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -295,6 +296,7 @@ function TransactionDialog({
 
 export function ExpensesPage() {
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<TransactionDto | null>(null);
   const [deletingTransaction, setDeletingTransaction] = useState<TransactionDto | null>(null);
@@ -402,6 +404,17 @@ export function ExpensesPage() {
     setDialogOpen(true);
   };
 
+  useEffect(() => {
+    if (searchParams.get("new") !== "1") {
+      return;
+    }
+
+    setEditingTransaction(null);
+    setFormError(null);
+    setDialogOpen(true);
+    setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams]);
+
   const handleSort = (key: string) => {
     if (sortKey === key) {
       setSortDirection((current) => (current === "asc" ? "desc" : "asc"));
@@ -498,7 +511,7 @@ export function ExpensesPage() {
         ) : (
           <>
             <Box sx={{ overflowX: "auto" }}>
-              <Table>
+              <Table className="mobile-card-table">
                 <TableHead>
                   <TableRow>
                     <SortableTableCell
@@ -549,12 +562,12 @@ export function ExpensesPage() {
                 <TableBody>
                   {pageRows.map((transaction) => (
                     <TableRow key={transaction.id} hover>
-                      <TableCell>{formatDate(transaction.date)}</TableCell>
-                      <TableCell>
+                      <TableCell data-label="Date">{formatDate(transaction.date)}</TableCell>
+                      <TableCell data-label="Category">
                         <Typography fontWeight={800}>{transaction.category}</Typography>
                       </TableCell>
-                      <TableCell>{transaction.account || "-"}</TableCell>
-                      <TableCell>
+                      <TableCell data-label="Account">{transaction.account || "-"}</TableCell>
+                      <TableCell data-label="Type">
                         <Chip
                           size="small"
                           label={
@@ -570,15 +583,15 @@ export function ExpensesPage() {
                           variant="outlined"
                         />
                       </TableCell>
-                      <TableCell sx={{ maxWidth: 260 }}>
+                      <TableCell data-label="Notes" sx={{ maxWidth: 260 }}>
                         <Typography variant="body2" color="text.secondary" noWrap>
                           {transaction.notes || "-"}
                         </Typography>
                       </TableCell>
-                      <TableCell align="right" sx={{ fontWeight: 900 }}>
+                      <TableCell data-label="Amount" align="right" sx={{ fontWeight: 900 }}>
                         {formatCurrency(transaction.amount)}
                       </TableCell>
-                      <TableCell align="right">
+                      <TableCell data-label="Actions" align="right">
                         <Tooltip title="Edit transaction">
                           <IconButton
                             aria-label={`Edit transaction ${transaction.id}`}

@@ -317,7 +317,7 @@ export function CategoriesPage() {
         ) : (
           <>
             <Box sx={{ overflowX: "auto" }}>
-              <Table>
+              <Table className="mobile-card-table">
                 <TableHead>
                   <TableRow>
                     <SortableTableCell sortKey="name" activeKey={sortKey} direction={sortDirection} onSort={handleSort}>
@@ -335,11 +335,11 @@ export function CategoriesPage() {
                 <TableBody>
                   {pageRows.map((category) => (
                     <TableRow key={category.id} hover>
-                      <TableCell>
+                      <TableCell data-label="Name">
                         <Typography fontWeight={800}>{category.name}</Typography>
                       </TableCell>
-                      <TableCell>{category.icon}</TableCell>
-                      <TableCell>
+                      <TableCell data-label="Icon">{category.icon}</TableCell>
+                      <TableCell data-label="Color">
                         <Stack direction="row" spacing={1} alignItems="center">
                           <Box
                             sx={{
@@ -354,7 +354,7 @@ export function CategoriesPage() {
                           <Typography variant="body2">{category.color}</Typography>
                         </Stack>
                       </TableCell>
-                      <TableCell align="right">
+                      <TableCell data-label="Actions" align="right">
                         <Tooltip title="Edit category">
                           <IconButton aria-label={`Edit ${category.name}`} onClick={() => openEdit(category)}>
                             <EditIcon fontSize="small" />

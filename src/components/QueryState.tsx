@@ -1,3 +1,4 @@
+import InboxRoundedIcon from "@mui/icons-material/InboxRounded";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -13,10 +14,10 @@ type LoadingStateProps = {
 
 export function LoadingState({ label = "Loading" }: LoadingStateProps) {
   return (
-    <Box sx={{ minHeight: 220, display: "grid", placeItems: "center" }}>
-      <Stack spacing={1.5} alignItems="center">
-        <CircularProgress size={28} />
-        <Typography variant="body2" color="text.secondary">
+    <Box sx={{ minHeight: 260, display: "grid", placeItems: "center" }}>
+      <Stack spacing={1.75} alignItems="center">
+        <CircularProgress size={30} thickness={4.5} />
+        <Typography variant="body2" color="text.secondary" fontWeight={700}>
           {label}
         </Typography>
       </Stack>
@@ -41,18 +42,34 @@ export function EmptyState({ title, action }: EmptyStateProps) {
   return (
     <Box
       sx={{
-        py: 5,
+        py: 5.5,
         px: 3,
         display: "grid",
         placeItems: "center",
         border: 1,
         borderColor: "divider",
-        borderRadius: 1,
-        bgcolor: "background.paper"
+        borderRadius: 3,
+        bgcolor: "action.hover",
+        backgroundImage: "linear-gradient(145deg, transparent, rgba(47,107,95,0.035))"
       }}
     >
-      <Stack spacing={2} alignItems="center">
-        <Typography color="text.secondary" fontWeight={700}>
+      <Stack spacing={2} alignItems="center" textAlign="center">
+        <Box
+          sx={{
+            width: 48,
+            height: 48,
+            display: "grid",
+            placeItems: "center",
+            borderRadius: 2.5,
+            bgcolor: "background.paper",
+            color: "text.secondary",
+            border: 1,
+            borderColor: "divider"
+          }}
+        >
+          <InboxRoundedIcon />
+        </Box>
+        <Typography color="text.secondary" fontWeight={750}>
           {title}
         </Typography>
         {action}

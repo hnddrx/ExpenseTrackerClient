@@ -16,5 +16,30 @@ export default defineConfig({
         secure: false
       }
     }
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("recharts") || id.includes("d3-") || id.includes("victory-vendor")) {
+            return "charts";
+          }
+
+          if (id.includes("@mui") || id.includes("@emotion")) {
+            return "mui";
+          }
+
+          if (
+            id.includes("react-hook-form") ||
+            id.includes("@hookform/resolvers") ||
+            id.includes("/zod/")
+          ) {
+            return "forms";
+          }
+
+          return undefined;
+        }
+      }
+    }
   }
 });

@@ -150,7 +150,7 @@ function GoalDialog({
     reset,
     formState: { isDirty }
   } = useForm<GoalFormValues>({
-    resolver: zodResolver(goalSchema),
+    resolver: zodResolver(goalSchema) as any,
     defaultValues: {
       name: "",
       targetAmount: 0,
@@ -403,7 +403,7 @@ function ContributionDialog({
   onSubmit
 }: ContributionDialogProps) {
   const { control, handleSubmit, reset } = useForm<ContributionFormValues>({
-    resolver: zodResolver(contributionSchema),
+    resolver: zodResolver(contributionSchema) as any,
     defaultValues: {
       amount: 0,
       contributionDate: dayjs().format("YYYY-MM-DD"),
@@ -535,7 +535,7 @@ function ContributionDialog({
 type GoalDetailsDialogProps = {
   goal: FinancialGoalDto | undefined;
   isLoading: boolean;
-  error: unknown;
+  error: Error | null;
   open: boolean;
   onClose: () => void;
   onAddContribution: (goal: FinancialGoalDto) => void;
@@ -556,7 +556,7 @@ function GoalDetailsDialog({
       <DialogTitle>Goal Details</DialogTitle>
       <DialogContent>
         {isLoading && <LoadingState label="Loading goal" />}
-        {error && <ErrorState error={error} />}
+        {error && <ErrorState error={error as Error} />}
         {goal && (
           <Stack spacing={2.5}>
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
@@ -913,7 +913,7 @@ export function FinancialGoalsPage() {
         ) : (
           <>
             <Box sx={{ overflowX: "auto" }}>
-              <Table>
+              <Table className="mobile-card-table">
                 <TableHead>
                   <TableRow>
                     <SortableTableCell sortKey="name" activeKey={sortKey} direction={sortDirection} onSort={handleSort}>
@@ -940,7 +940,7 @@ export function FinancialGoalsPage() {
                 <TableBody>
                   {pageRows.map((goal) => (
                     <TableRow key={goal.id} hover>
-                      <TableCell>
+                      <TableCell data-label="Goal">
                         <Stack direction="row" spacing={1.25} alignItems="center">
                           <Box
                             sx={{
@@ -960,7 +960,7 @@ export function FinancialGoalsPage() {
                           </Box>
                         </Stack>
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label="Status">
                         <Stack direction="row" spacing={1} alignItems="center">
                           <Chip
                             size="small"
@@ -971,12 +971,12 @@ export function FinancialGoalsPage() {
                           {goal.isOverdue && <Chip size="small" label="Overdue" color="error" />}
                         </Stack>
                       </TableCell>
-                      <TableCell>{goal.targetDate ? formatDate(goal.targetDate) : "-"}</TableCell>
-                      <TableCell align="right">{formatCurrency(goal.targetAmount)}</TableCell>
-                      <TableCell align="right" sx={{ fontWeight: 900 }}>
+                      <TableCell data-label="Target Date">{goal.targetDate ? formatDate(goal.targetDate) : "-"}</TableCell>
+                      <TableCell data-label="Target" align="right">{formatCurrency(goal.targetAmount)}</TableCell>
+                      <TableCell data-label="Saved" align="right" sx={{ fontWeight: 900 }}>
                         {formatCurrency(goal.savedAmount)}
                       </TableCell>
-                      <TableCell sx={{ minWidth: 180 }}>
+                      <TableCell data-label="Progress" sx={{ minWidth: 180 }}>
                         <Stack spacing={0.75}>
                           <LinearProgress
                             variant="determinate"
@@ -988,7 +988,7 @@ export function FinancialGoalsPage() {
                           </Typography>
                         </Stack>
                       </TableCell>
-                      <TableCell align="right">
+                      <TableCell data-label="Actions" align="right">
                         <Tooltip title="View goal">
                           <IconButton
                             aria-label={`View ${goal.name}`}

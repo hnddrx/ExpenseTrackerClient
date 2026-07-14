@@ -306,7 +306,7 @@ function AccountDetailsDialog({
               />
               <MetricCard
                 title="Transactions"
-                value={`{account.transactionCount}`}
+                value={`${account.transactionCount}`}
                 tone="neutral"
               />
             </Stack>
@@ -560,7 +560,7 @@ export function AccountsPage() {
         ) : (
           <>
             <Box sx={{ overflowX: "auto" }}>
-              <Table>
+              <Table className="mobile-card-table">
                 <TableHead>
                   <TableRow>
                     <SortableTableCell sortKey="name" activeKey={sortKey} direction={sortDirection} onSort={handleSort}>
@@ -590,7 +590,7 @@ export function AccountsPage() {
                 <TableBody>
                   {pageRows.map((account) => (
                     <TableRow key={account.id} hover>
-                      <TableCell>
+                      <TableCell data-label="Name">
                         <Stack direction="row" spacing={1.25} alignItems="center">
                           <Box
                             sx={{
@@ -605,14 +605,14 @@ export function AccountsPage() {
                           <Typography fontWeight={800}>{account.name}</Typography>
                         </Stack>
                       </TableCell>
-                      <TableCell>{getAccountTypeLabel(account.type)}</TableCell>
-                      <TableCell>{account.currency}</TableCell>
-                      <TableCell align="right">{formatCurrency(account.openingBalance)}</TableCell>
-                      <TableCell align="right" sx={{ fontWeight: 900 }}>
+                      <TableCell data-label="Type">{getAccountTypeLabel(account.type)}</TableCell>
+                      <TableCell data-label="Currency">{account.currency}</TableCell>
+                      <TableCell data-label="Opening" align="right">{formatCurrency(account.openingBalance)}</TableCell>
+                      <TableCell data-label="Current" align="right" sx={{ fontWeight: 900 }}>
                         {formatCurrency(account.currentBalance)}
                       </TableCell>
-                      <TableCell align="right">{account.transactionCount}</TableCell>
-                      <TableCell>
+                      <TableCell data-label="Transactions" align="right">{account.transactionCount}</TableCell>
+                      <TableCell data-label="Status">
                         <Chip
                           size="small"
                           label={account.isActive ? "Active" : "Inactive"}
@@ -620,7 +620,7 @@ export function AccountsPage() {
                           variant="outlined"
                         />
                       </TableCell>
-                      <TableCell align="right">
+                      <TableCell data-label="Actions" align="right">
                         <Tooltip title="View account">
                           <IconButton
                             aria-label={`View ${account.name}`}
