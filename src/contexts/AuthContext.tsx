@@ -15,7 +15,14 @@ import type {
 } from "../types/auth";
 import { authService } from "../services/authService";
 import { getUserFromToken, isTokenExpired } from "../utils/jwt";
-import { clearStoredToken, getStoredToken, setStoredToken } from "../utils/storage";
+import {
+  clearActiveUserScope,
+  clearLegacyGlobalPreferences,
+  clearStoredToken,
+  getStoredToken,
+  setActiveUserScope,
+  setStoredToken
+} from "../utils/storage";
 
 type AuthState = {
   token: string | null;
@@ -33,25 +40,40 @@ type AuthContextValue = AuthState & {
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 function getInitialState(): AuthState {
+  clearLegacyGlobalPreferences();
   const token = getStoredToken();
 
   if (!token || isTokenExpired(token)) {
     clearStoredToken();
+    clearActiveUserScope();
     return { token: null, user: null };
   }
 
-  return {
-    token,
-    user: getUserFromToken(token)
-  };
+  const user = getUserFromToken(token);
+  setActiveUserScope(user);
+
+  return { token, user };
 }
 
 export function AuthProvider({ children }: PropsWithChildren) {
   const [state, setState] = useState<AuthState>(() => getInitialState());
   const [isAuthReady] = useState(true);
 
+  const applyAuthenticatedToken = useCallback((token: string, fallbackEmail?: string) => {
+    const decodedUser = getUserFromToken(token);
+    const user = decodedUser
+      ? { ...decodedUser, email: decodedUser.email ?? fallbackEmail?.trim().toLowerCase() }
+      : fallbackEmail
+        ? { email: fallbackEmail.trim().toLowerCase() }
+        : null;
+    setStoredToken(token);
+    setActiveUserScope(user);
+    setState({ token, user });
+  }, []);
+
   const logout = useCallback(() => {
     clearStoredToken();
+    clearActiveUserScope();
     setState({ token: null, user: null });
   }, []);
 
@@ -60,35 +82,32 @@ export function AuthProvider({ children }: PropsWithChildren) {
     return () => window.removeEventListener("expense-tracker:unauthorized", logout);
   }, [logout]);
 
-  const login = useCallback(async (payload: LoginUserDto) => {
-    const response = await authService.login(payload);
+  const login = useCallback(
+    async (payload: LoginUserDto) => {
+      const response = await authService.login(payload);
 
-    if (!response.success || !response.token) {
-      throw new Error(response.message || "Login failed.");
-    }
+      if (!response.success || !response.token) {
+        throw new Error(response.message || "Login failed.");
+      }
 
-    setStoredToken(response.token);
-    setState({
-      token: response.token,
-      user: getUserFromToken(response.token)
-    });
+      applyAuthenticatedToken(response.token, payload.email);
+      return response;
+    },
+    [applyAuthenticatedToken]
+  );
 
-    return response;
-  }, []);
+  const register = useCallback(
+    async (payload: RegisterUserDto) => {
+      const response = await authService.register(payload);
 
-  const register = useCallback(async (payload: RegisterUserDto) => {
-    const response = await authService.register(payload);
+      if (response.success && response.token) {
+        applyAuthenticatedToken(response.token, payload.email);
+      }
 
-    if (response.success && response.token) {
-      setStoredToken(response.token);
-      setState({
-        token: response.token,
-        user: getUserFromToken(response.token)
-      });
-    }
-
-    return response;
-  }, []);
+      return response;
+    },
+    [applyAuthenticatedToken]
+  );
 
   const isAuthenticated = Boolean(
     state.token && state.user && !isTokenExpired(state.token)

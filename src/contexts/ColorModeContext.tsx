@@ -2,9 +2,10 @@ import type { PaletteMode } from "@mui/material";
 import CssBaseline from "@mui/material/CssBaseline";
 import { ThemeProvider } from "@mui/material/styles";
 import type { PropsWithChildren } from "react";
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { buildTheme } from "../theme/theme";
 import { getStoredThemeMode, setStoredThemeMode } from "../utils/storage";
+import { useAuthContext } from "./AuthContext";
 
 type ColorModeContextValue = {
   mode: PaletteMode;
@@ -12,16 +13,20 @@ type ColorModeContextValue = {
   setMode: (mode: PaletteMode) => void;
 };
 
-const ColorModeContext = createContext<ColorModeContextValue | undefined>(
-  undefined
-);
+const ColorModeContext = createContext<ColorModeContextValue | undefined>(undefined);
 
 export function ColorModeProvider({ children }: PropsWithChildren) {
-  const [mode, updateMode] = useState<PaletteMode>(() => getStoredThemeMode());
+  const { user } = useAuthContext();
+  const userScope = user?.email ?? user?.userId ?? null;
+  const [mode, updateMode] = useState<PaletteMode>(() => getStoredThemeMode(user));
+
+  useEffect(() => {
+    updateMode(getStoredThemeMode(user));
+  }, [user, userScope]);
 
   const setMode = (nextMode: PaletteMode) => {
     updateMode(nextMode);
-    setStoredThemeMode(nextMode);
+    setStoredThemeMode(nextMode, user);
   };
 
   const value = useMemo<ColorModeContextValue>(
@@ -30,7 +35,7 @@ export function ColorModeProvider({ children }: PropsWithChildren) {
       setMode,
       toggleMode: () => setMode(mode === "light" ? "dark" : "light")
     }),
-    [mode]
+    [mode, userScope]
   );
 
   const theme = useMemo(() => buildTheme(mode), [mode]);

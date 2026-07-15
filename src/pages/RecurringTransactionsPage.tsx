@@ -1,4 +1,5 @@
 import AddIcon from "@mui/icons-material/Add";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import AutoModeIcon from "@mui/icons-material/AutoMode";
 import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
@@ -35,6 +36,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { MonetaryField } from "../components/MonetaryField";
 import { EmptyState, ErrorState, LoadingState } from "../components/QueryState";
 import { PageHeader } from "../components/PageHeader";
 import { SectionCard } from "../components/SectionCard";
@@ -87,9 +89,33 @@ const recurringSchema = z
 
 type RecurringFormValues = z.infer<typeof recurringSchema>;
 
+function toRecurringFormValues(recurring: RecurringTransactionDto): RecurringFormValues {
+  return {
+    type: recurring.type,
+    accountId: recurring.accountId ?? 0,
+    categoryId: recurring.categoryId,
+    amount: recurring.amount,
+    notes: recurring.notes ?? "",
+    dayOfMonth: recurring.dayOfMonth,
+    startDate: dayjs(recurring.startDate).format("YYYY-MM-DD"),
+    endDate: recurring.endDate ? dayjs(recurring.endDate).format("YYYY-MM-DD") : "",
+    isActive: recurring.isActive
+  };
+}
+
+function toDuplicateFormValues(recurring: RecurringTransactionDto): RecurringFormValues {
+  return {
+    ...toRecurringFormValues(recurring),
+    startDate: dayjs().format("YYYY-MM-DD"),
+    endDate: "",
+    isActive: true
+  };
+}
+
 type RecurringDialogProps = {
   open: boolean;
-  initialValue: RecurringTransactionDto | null;
+  initialValue: RecurringFormValues | null;
+  isEditing: boolean;
   accounts: AccountDto[];
   categories: CategoryDto[];
   isSubmitting: boolean;
@@ -101,6 +127,7 @@ type RecurringDialogProps = {
 function RecurringDialog({
   open,
   initialValue,
+  isEditing,
   accounts,
   categories,
   isSubmitting,
@@ -140,17 +167,15 @@ function RecurringDialog({
       amount: initialValue?.amount ?? 0,
       notes: initialValue?.notes ?? "",
       dayOfMonth: initialValue?.dayOfMonth ?? dayjs().date(),
-      startDate: initialValue
-        ? dayjs(initialValue.startDate).format("YYYY-MM-DD")
-        : dayjs().format("YYYY-MM-DD"),
-      endDate: initialValue?.endDate ? dayjs(initialValue.endDate).format("YYYY-MM-DD") : "",
+      startDate: initialValue?.startDate ?? dayjs().format("YYYY-MM-DD"),
+      endDate: initialValue?.endDate ?? "",
       isActive: initialValue?.isActive ?? true
     });
   }, [accounts, categories, initialValue, open, reset]);
 
   return (
     <Dialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{initialValue ? "Edit Recurring Transaction" : "New Recurring Transaction"}</DialogTitle>
+      <DialogTitle>{isEditing ? "Edit Recurring Transaction" : "New Recurring Transaction"}</DialogTitle>
       <DialogContent>
         <Stack
           component="form"
@@ -180,20 +205,12 @@ function RecurringDialog({
                 </FormControl>
               )}
             />
-            <Controller
+            <MonetaryField
               name="amount"
               control={control}
-              render={({ field, fieldState }) => (
-                <TextField
-                  {...field}
-                  label="Amount"
-                  type="number"
-                  inputProps={{ min: 0.01, step: 0.01 }}
-                  error={Boolean(fieldState.error)}
-                  helperText={fieldState.error?.message}
-                  fullWidth
-                />
-              )}
+              label="Amount"
+              allowNegative={false}
+              fullWidth
             />
           </Stack>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
@@ -256,7 +273,7 @@ function RecurringDialog({
                   {...field}
                   label="Start Date"
                   type="date"
-                  disabled={Boolean(initialValue)}
+                  disabled={isEditing}
                   InputLabelProps={{ shrink: true }}
                   error={Boolean(fieldState.error)}
                   helperText={fieldState.error?.message}
@@ -295,7 +312,7 @@ function RecurringDialog({
               />
             )}
           />
-          {initialValue && (
+          {isEditing && (
             <Controller
               name="isActive"
               control={control}
@@ -326,7 +343,7 @@ function RecurringDialog({
             isSubmitting ||
             accounts.length === 0 ||
             categories.length === 0 ||
-            (Boolean(initialValue) && !isDirty)
+            (isEditing && !isDirty)
           }
         >
           {isSubmitting ? "Saving" : "Save"}
@@ -340,6 +357,7 @@ export function RecurringTransactionsPage() {
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingRecurring, setEditingRecurring] = useState<RecurringTransactionDto | null>(null);
+  const [dialogInitialValue, setDialogInitialValue] = useState<RecurringFormValues | null>(null);
   const [deletingRecurring, setDeletingRecurring] = useState<RecurringTransactionDto | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [generatedMessage, setGeneratedMessage] = useState<string | null>(null);
@@ -451,6 +469,7 @@ export function RecurringTransactionsPage() {
       await invalidateRecurringSurfaces();
       setDialogOpen(false);
       setEditingRecurring(null);
+      setDialogInitialValue(null);
       setFormError(null);
     },
     onError: (error) => setFormError(getApiErrorMessage(error))
@@ -494,12 +513,21 @@ export function RecurringTransactionsPage() {
 
   const openCreate = () => {
     setEditingRecurring(null);
+    setDialogInitialValue(null);
     setFormError(null);
     setDialogOpen(true);
   };
 
   const openEdit = (recurring: RecurringTransactionDto) => {
     setEditingRecurring(recurring);
+    setDialogInitialValue(toRecurringFormValues(recurring));
+    setFormError(null);
+    setDialogOpen(true);
+  };
+
+  const openDuplicate = (recurring: RecurringTransactionDto) => {
+    setEditingRecurring(null);
+    setDialogInitialValue(toDuplicateFormValues(recurring));
     setFormError(null);
     setDialogOpen(true);
   };
@@ -647,6 +675,14 @@ export function RecurringTransactionsPage() {
                         />
                       </TableCell>
                       <TableCell data-label="Actions" align="right">
+                        <Tooltip title="Duplicate schedule">
+                          <IconButton
+                            aria-label={`Duplicate schedule ${item.id}`}
+                            onClick={() => openDuplicate(item)}
+                          >
+                            <ContentCopyIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
                         <Tooltip title="Edit schedule">
                           <IconButton aria-label={`Edit schedule ${item.id}`} onClick={() => openEdit(item)}>
                             <EditIcon fontSize="small" />
@@ -754,7 +790,8 @@ export function RecurringTransactionsPage() {
 
       <RecurringDialog
         open={dialogOpen}
-        initialValue={editingRecurring}
+        initialValue={dialogInitialValue}
+        isEditing={Boolean(editingRecurring)}
         accounts={accountsQuery.data ?? []}
         categories={categoriesQuery.data ?? []}
         isSubmitting={saveMutation.isPending}
@@ -762,6 +799,7 @@ export function RecurringTransactionsPage() {
         onClose={() => {
           setDialogOpen(false);
           setEditingRecurring(null);
+          setDialogInitialValue(null);
         }}
         onSubmit={(values) => saveMutation.mutate(values)}
       />

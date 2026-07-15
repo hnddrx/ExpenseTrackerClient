@@ -32,6 +32,7 @@ import { AppLogo } from "../components/AppLogo";
 import { CommandPalette } from "../components/CommandPalette";
 import { FinanceChatbot } from "../components/FinanceChatbot";
 import { MobileBottomNavigation } from "../components/MobileBottomNavigation";
+import { OnboardingWalkthrough } from "../components/OnboardingWalkthrough";
 import { getNavigationItem, navigationItems } from "../config/navigation";
 import { useAuth } from "../hooks/useAuth";
 import { useColorMode } from "../hooks/useColorMode";
@@ -66,7 +67,7 @@ export function AppLayout() {
   const navigate = useNavigate();
   const { logout, user } = useAuth();
   const { mode, toggleMode } = useColorMode();
-  const { profileImage } = usePreferences();
+  const { profileImage, displayName } = usePreferences();
   const drawerWidth = isCollapsed ? collapsedDrawerWidth : expandedDrawerWidth;
   const activeNavigationItem = getNavigationItem(location.pathname);
 
@@ -236,7 +237,7 @@ export function AppLayout() {
               </Avatar>
               <Box minWidth={0}>
                 <Typography variant="body2" fontWeight={850} noWrap>
-                  My workspace
+                  {displayName || "My workspace"}
                 </Typography>
                 <Typography variant="caption" color="text.secondary" noWrap display="block">
                   {user?.email ?? "Signed in"}
@@ -380,9 +381,9 @@ export function AppLayout() {
         sx={{
           flexGrow: 1,
           minWidth: 0,
-          px: { xs: 1.5, sm: 2.5, lg: 3.5 },
-          pt: { xs: 2.5, sm: 3.5 },
-          pb: { xs: 12, md: 4 },
+          px: { xs: 1.25, sm: 2.5, lg: 3.5 },
+          pt: { xs: 2, sm: 3.5 },
+          pb: { xs: "calc(112px + env(safe-area-inset-bottom))", md: 4 },
           mt: "76px"
         }}
       >
@@ -394,6 +395,7 @@ export function AppLayout() {
       <MobileBottomNavigation onMore={() => setMobileOpen(true)} />
       <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />
       <FinanceChatbot />
+      <OnboardingWalkthrough />
 
       <Menu
         anchorEl={profileAnchor}
@@ -405,7 +407,7 @@ export function AppLayout() {
       >
         <Box sx={{ px: 1.5, py: 1 }}>
           <Typography variant="body2" fontWeight={850}>
-            My workspace
+            {displayName || "My workspace"}
           </Typography>
           <Typography variant="caption" color="text.secondary">
             {user?.email ?? "Signed in"}
