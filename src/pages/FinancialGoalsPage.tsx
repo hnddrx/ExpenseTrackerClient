@@ -1,4 +1,5 @@
 import AddIcon from "@mui/icons-material/Add";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
@@ -36,6 +37,7 @@ import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { MetricCard } from "../components/MetricCard";
+import { MonetaryField } from "../components/MonetaryField";
 import { EmptyState, ErrorState, LoadingState } from "../components/QueryState";
 import { PageHeader } from "../components/PageHeader";
 import { SectionCard } from "../components/SectionCard";
@@ -105,6 +107,29 @@ const contributionSchema = z.object({
 type GoalFormValues = z.infer<typeof goalSchema>;
 type ContributionFormValues = z.infer<typeof contributionSchema>;
 
+function toGoalFormValues(goal: FinancialGoalDto): GoalFormValues {
+  return {
+    name: goal.name,
+    targetAmount: goal.targetAmount,
+    startingAmount: goal.startingAmount,
+    startDate: dayjs(goal.startDate).format("YYYY-MM-DD"),
+    targetDate: goal.targetDate ? dayjs(goal.targetDate).format("YYYY-MM-DD") : "",
+    accountId: goal.accountId,
+    status: goal.status,
+    color: goal.color || "#6366F1",
+    icon: goal.icon || "flag",
+    notes: goal.notes ?? ""
+  };
+}
+
+function toDuplicateFormValues(goal: FinancialGoalDto): GoalFormValues {
+  return {
+    ...toGoalFormValues(goal),
+    name: `${goal.name} (Copy)`,
+    status: FinancialGoalStatus.Active
+  };
+}
+
 function getGoalStatusLabel(status: FinancialGoalStatus) {
   return financialGoalStatusOptions.find((option) => option.value === status)?.label ?? "Active";
 }
@@ -127,7 +152,8 @@ function getGoalStatusColor(status: FinancialGoalStatus) {
 
 type GoalDialogProps = {
   open: boolean;
-  initialValue: FinancialGoalDto | null;
+  initialValue: GoalFormValues | null;
+  isEditing: boolean;
   accounts: AccountDto[];
   isSubmitting: boolean;
   error: string | null;
@@ -138,6 +164,7 @@ type GoalDialogProps = {
 function GoalDialog({
   open,
   initialValue,
+  isEditing,
   accounts,
   isSubmitting,
   error,
@@ -170,10 +197,8 @@ function GoalDialog({
       name: initialValue?.name ?? "",
       targetAmount: initialValue?.targetAmount ?? 0,
       startingAmount: initialValue?.startingAmount ?? 0,
-      startDate: initialValue
-        ? dayjs(initialValue.startDate).format("YYYY-MM-DD")
-        : dayjs().format("YYYY-MM-DD"),
-      targetDate: initialValue?.targetDate ? dayjs(initialValue.targetDate).format("YYYY-MM-DD") : "",
+      startDate: initialValue?.startDate ?? dayjs().format("YYYY-MM-DD"),
+      targetDate: initialValue?.targetDate ?? "",
       accountId: initialValue?.accountId ?? null,
       status: initialValue?.status ?? FinancialGoalStatus.Active,
       color: initialValue?.color || "#6366F1",
@@ -184,7 +209,7 @@ function GoalDialog({
 
   return (
     <Dialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{initialValue ? "Edit Financial Goal" : "New Financial Goal"}</DialogTitle>
+      <DialogTitle>{isEditing ? "Edit Financial Goal" : "New Financial Goal"}</DialogTitle>
       <DialogContent>
         <Stack
           component="form"
@@ -208,35 +233,19 @@ function GoalDialog({
             )}
           />
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-            <Controller
+            <MonetaryField
               name="targetAmount"
               control={control}
-              render={({ field, fieldState }) => (
-                <TextField
-                  {...field}
-                  label="Target Amount"
-                  type="number"
-                  inputProps={{ min: 1, step: 0.01 }}
-                  error={Boolean(fieldState.error)}
-                  helperText={fieldState.error?.message}
-                  fullWidth
-                />
-              )}
+              label="Target Amount"
+              allowNegative={false}
+              fullWidth
             />
-            <Controller
+            <MonetaryField
               name="startingAmount"
               control={control}
-              render={({ field, fieldState }) => (
-                <TextField
-                  {...field}
-                  label="Starting Amount"
-                  type="number"
-                  inputProps={{ min: 0, step: 0.01 }}
-                  error={Boolean(fieldState.error)}
-                  helperText={fieldState.error?.message}
-                  fullWidth
-                />
-              )}
+              label="Starting Amount"
+              allowNegative={false}
+              fullWidth
             />
           </Stack>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
@@ -248,7 +257,7 @@ function GoalDialog({
                   {...field}
                   label="Start Date"
                   type="date"
-                  disabled={Boolean(initialValue)}
+                  disabled={isEditing}
                   InputLabelProps={{ shrink: true }}
                   error={Boolean(fieldState.error)}
                   helperText={fieldState.error?.message}
@@ -296,7 +305,7 @@ function GoalDialog({
                 </FormControl>
               )}
             />
-            {initialValue && (
+            {isEditing && (
               <Controller
                 name="status"
                 control={control}
@@ -374,7 +383,7 @@ function GoalDialog({
           type="submit"
           form="goal-form"
           variant="contained"
-          disabled={isSubmitting || (Boolean(initialValue) && !isDirty)}
+          disabled={isSubmitting || (isEditing && !isDirty)}
         >
           {isSubmitting ? "Saving" : "Save"}
         </Button>
@@ -445,20 +454,12 @@ function ContributionDialog({
               {goal.name}: {formatCurrency(goal.remainingAmount)} remaining.
             </Alert>
           )}
-          <Controller
+          <MonetaryField
             name="amount"
             control={control}
-            render={({ field, fieldState }) => (
-              <TextField
-                {...field}
-                label="Amount"
-                type="number"
-                inputProps={{ min: 0.01, step: 0.01 }}
-                error={Boolean(fieldState.error)}
-                helperText={fieldState.error?.message}
-                fullWidth
-              />
-            )}
+            label="Amount"
+            allowNegative={false}
+            fullWidth
           />
           <Controller
             name="contributionDate"
@@ -647,6 +648,7 @@ export function FinancialGoalsPage() {
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingGoal, setEditingGoal] = useState<FinancialGoalDto | null>(null);
+  const [dialogInitialValue, setDialogInitialValue] = useState<GoalFormValues | null>(null);
   const [deletingGoal, setDeletingGoal] = useState<FinancialGoalDto | null>(null);
   const [detailsGoalId, setDetailsGoalId] = useState<number | null>(null);
   const [contributionGoal, setContributionGoal] = useState<FinancialGoalDto | null>(null);
@@ -756,6 +758,7 @@ export function FinancialGoalsPage() {
       await invalidateGoalSurfaces();
       setDialogOpen(false);
       setEditingGoal(null);
+      setDialogInitialValue(null);
       setFormError(null);
     },
     onError: (error) => setFormError(getApiErrorMessage(error))
@@ -818,12 +821,21 @@ export function FinancialGoalsPage() {
 
   const openCreate = () => {
     setEditingGoal(null);
+    setDialogInitialValue(null);
     setFormError(null);
     setDialogOpen(true);
   };
 
   const openEdit = (goal: FinancialGoalDto) => {
     setEditingGoal(goal);
+    setDialogInitialValue(toGoalFormValues(goal));
+    setFormError(null);
+    setDialogOpen(true);
+  };
+
+  const openDuplicate = (goal: FinancialGoalDto) => {
+    setEditingGoal(null);
+    setDialogInitialValue(toDuplicateFormValues(goal));
     setFormError(null);
     setDialogOpen(true);
   };
@@ -1009,6 +1021,14 @@ export function FinancialGoalsPage() {
                             <AddIcon fontSize="small" />
                           </IconButton>
                         </Tooltip>
+                        <Tooltip title="Duplicate goal">
+                          <IconButton
+                            aria-label={`Duplicate ${goal.name}`}
+                            onClick={() => openDuplicate(goal)}
+                          >
+                            <ContentCopyIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
                         <Tooltip title="Edit goal">
                           <IconButton aria-label={`Edit ${goal.name}`} onClick={() => openEdit(goal)}>
                             <EditIcon fontSize="small" />
@@ -1047,13 +1067,15 @@ export function FinancialGoalsPage() {
 
       <GoalDialog
         open={dialogOpen}
-        initialValue={editingGoal}
+        initialValue={dialogInitialValue}
+        isEditing={Boolean(editingGoal)}
         accounts={accountsQuery.data ?? []}
         isSubmitting={saveMutation.isPending}
         error={formError}
         onClose={() => {
           setDialogOpen(false);
           setEditingGoal(null);
+          setDialogInitialValue(null);
         }}
         onSubmit={(values) => saveMutation.mutate(values)}
       />

@@ -2,11 +2,10 @@ import axios from "axios";
 import dayjs from "dayjs";
 import type { ProblemDetails } from "../types/api";
 import { currencyOptions, type CurrencyCode } from "../contexts/PreferencesContext";
-
-const currencyKey = "expense-tracker:currency";
+import { getUserScopedItem } from "./storage";
 
 export function getSelectedCurrency(): CurrencyCode {
-  const saved = localStorage.getItem(currencyKey) as CurrencyCode | null;
+  const saved = getUserScopedItem("currency") as CurrencyCode | null;
   return currencyOptions.some((option) => option.code === saved) ? saved! : "USD";
 }
 

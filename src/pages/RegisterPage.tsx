@@ -15,6 +15,7 @@ import { Controller, useForm } from "react-hook-form";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { useAuth } from "../hooks/useAuth";
+import { usePreferences } from "../hooks/usePreferences";
 import { getApiErrorMessage } from "../utils/formatters";
 
 const passwordSchema = z
@@ -43,6 +44,7 @@ export function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const { register, login } = useAuth();
+  const { initializeNewUserPreferences } = usePreferences();
   const navigate = useNavigate();
 
   const {
@@ -78,6 +80,7 @@ export function RegisterPage() {
         await login({ email: values.email, password: values.password });
       }
 
+      initializeNewUserPreferences(values.email, values.fullName);
       navigate("/dashboard", { replace: true });
     } catch (error) {
       setServerMessage(getApiErrorMessage(error));

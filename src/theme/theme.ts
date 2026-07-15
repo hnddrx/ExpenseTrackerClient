@@ -95,6 +95,7 @@ export function buildTheme(mode: PaletteMode) {
           body: {
             minWidth: 320,
             backgroundColor: colors.background,
+            overscrollBehaviorX: "none",
             backgroundImage:
               mode === "light"
                 ? "radial-gradient(circle at 100% 0%, rgba(47, 107, 95, 0.06), transparent 28rem)"
@@ -150,6 +151,30 @@ export function buildTheme(mode: PaletteMode) {
               fontWeight: 850,
               letterSpacing: "0.04em",
               textTransform: "uppercase"
+            },
+            ".mobile-card-table tbody td[data-label='Actions'] .MuiStack-root": {
+              flexWrap: "wrap",
+              justifyContent: "flex-start"
+            },
+            ".mobile-card-table tbody td[data-label='Actions'] .MuiIconButton-root": {
+              border: `1px solid ${colors.divider}`
+            }
+          },
+          "@media (max-width: 419.95px)": {
+            ".mobile-card-table tbody tr": {
+              padding: "14px"
+            },
+            ".mobile-card-table tbody td": {
+              gridTemplateColumns: "1fr",
+              gap: 3,
+              padding: "8px 0",
+              alignItems: "start"
+            },
+            ".mobile-card-table tbody td::before": {
+              fontSize: "0.66rem"
+            },
+            ".mobile-card-table tbody td .MuiTypography-root": {
+              maxWidth: "100%"
             }
           }
         }
@@ -192,6 +217,32 @@ export function buildTheme(mode: PaletteMode) {
         styleOverrides: {
           root: {
             borderRadius: 12
+          }
+        }
+      },
+      MuiTablePagination: {
+        styleOverrides: {
+          root: {
+            borderTop: `1px solid ${colors.divider}`
+          },
+          toolbar: {
+            paddingLeft: 8,
+            paddingRight: 8,
+            "@media (max-width: 599.95px)": {
+              minHeight: 64,
+              flexWrap: "wrap",
+              justifyContent: "space-between",
+              rowGap: 4
+            }
+          },
+          selectLabel: {
+            "@media (max-width: 419.95px)": { display: "none" }
+          },
+          displayedRows: {
+            marginLeft: 0
+          },
+          actions: {
+            marginLeft: 4
           }
         }
       },
@@ -287,13 +338,6 @@ export function buildTheme(mode: PaletteMode) {
             "&.MuiTableRow-hover:hover": {
               backgroundColor: alpha(colors.primary, mode === "light" ? 0.035 : 0.06)
             }
-          }
-        }
-      },
-      MuiTablePagination: {
-        styleOverrides: {
-          root: {
-            borderTop: `1px solid ${colors.divider}`
           }
         }
       },

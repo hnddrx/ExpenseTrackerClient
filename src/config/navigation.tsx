@@ -29,19 +29,26 @@ export const navigationItems: NavigationItem[] = [
     keywords: ["home", "summary", "overview"]
   },
   {
+    label: "Accounts",
+    path: "/accounts",
+    icon: <AccountBalanceWalletRoundedIcon />,
+    group: "Money",
+    keywords: ["wallet", "bank", "cash", "card"]
+  },
+  {
+    label: "Categories",
+    path: "/categories",
+    icon: <CategoryRoundedIcon />,
+    group: "Money",
+    keywords: ["labels", "groups", "income category", "expense category"]
+  },
+  {
     label: "Transactions",
     shortLabel: "Activity",
     path: "/expenses",
     icon: <ReceiptLongRoundedIcon />,
     group: "Money",
     keywords: ["expenses", "income", "activity"]
-  },
-  {
-    label: "Accounts",
-    path: "/accounts",
-    icon: <AccountBalanceWalletRoundedIcon />,
-    group: "Money",
-    keywords: ["wallet", "bank", "cash", "card"]
   },
   {
     label: "Transfers",
@@ -74,13 +81,6 @@ export const navigationItems: NavigationItem[] = [
     keywords: ["subscriptions", "scheduled", "repeat"]
   },
   {
-    label: "Categories",
-    path: "/categories",
-    icon: <CategoryRoundedIcon />,
-    group: "Planning",
-    keywords: ["labels", "groups"]
-  },
-  {
     label: "Reports",
     path: "/reports",
     icon: <AssessmentRoundedIcon />,
@@ -104,7 +104,7 @@ export const navigationItems: NavigationItem[] = [
 ];
 
 export const mobilePrimaryItems = navigationItems.filter((item) =>
-  ["/dashboard", "/expenses", "/budgets", "/reports"].includes(item.path)
+  ["/dashboard", "/accounts", "/categories", "/expenses"].includes(item.path)
 );
 
 export function getNavigationItem(pathname: string) {

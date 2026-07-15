@@ -1,4 +1,5 @@
 import AddIcon from "@mui/icons-material/Add";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
 import Alert from "@mui/material/Alert";
@@ -28,14 +29,18 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
+import { useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyState, ErrorState, LoadingState } from "../components/QueryState";
 import { PageHeader } from "../components/PageHeader";
 import { SectionCard } from "../components/SectionCard";
+import { SetupJourney } from "../components/SetupJourney";
 import { SortableTableCell } from "../components/SortableTableCell";
 import { TableToolbar } from "../components/TableToolbar";
+import { accountService } from "../services/accountService";
 import { categoryService } from "../services/categoryService";
+import { transactionService } from "../services/transactionService";
 import type { CategoryDto, CreateCategoryDto } from "../types/category";
 import { categoryIconOptions, rowsPerPageOptions } from "../utils/constants";
 import { getApiErrorMessage } from "../utils/formatters";
@@ -51,9 +56,25 @@ const categorySchema = z.object({
 
 type CategoryFormValues = z.infer<typeof categorySchema>;
 
+function toCategoryFormValues(category: CategoryDto): CreateCategoryDto {
+  return {
+    name: category.name,
+    color: category.color,
+    icon: category.icon
+  };
+}
+
+function toDuplicateFormValues(category: CategoryDto): CreateCategoryDto {
+  return {
+    ...toCategoryFormValues(category),
+    name: `${category.name} (Copy)`
+  };
+}
+
 type CategoryDialogProps = {
   open: boolean;
-  initialValue: CategoryDto | null;
+  initialValue: CreateCategoryDto | null;
+  isEditing: boolean;
   isSubmitting: boolean;
   error: string | null;
   onClose: () => void;
@@ -63,6 +84,7 @@ type CategoryDialogProps = {
 function CategoryDialog({
   open,
   initialValue,
+  isEditing,
   isSubmitting,
   error,
   onClose,
@@ -92,7 +114,7 @@ function CategoryDialog({
 
   return (
     <Dialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{initialValue ? "Edit Category" : "New Category"}</DialogTitle>
+      <DialogTitle>{isEditing ? "Edit Category" : "New Category"}</DialogTitle>
       <DialogContent>
         <Stack
           component="form"
@@ -158,7 +180,7 @@ function CategoryDialog({
           type="submit"
           form="category-form"
           variant="contained"
-          disabled={isSubmitting || (Boolean(initialValue) && !isDirty)}
+          disabled={isSubmitting || (isEditing && !isDirty)}
         >
           {isSubmitting ? "Saving" : "Save"}
         </Button>
@@ -169,8 +191,10 @@ function CategoryDialog({
 
 export function CategoriesPage() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<CategoryDto | null>(null);
+  const [dialogInitialValue, setDialogInitialValue] = useState<CreateCategoryDto | null>(null);
   const [deletingCategory, setDeletingCategory] = useState<CategoryDto | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -183,6 +207,17 @@ export function CategoriesPage() {
     queryKey: ["categories"],
     queryFn: categoryService.getCategories
   });
+  const accountsQuery = useQuery({
+    queryKey: ["accounts"],
+    queryFn: accountService.getAccounts
+  });
+  const transactionsQuery = useQuery({
+    queryKey: ["transactions"],
+    queryFn: transactionService.getTransactions
+  });
+  const activeAccountCount = (accountsQuery.data ?? []).filter((account) => account.isActive).length;
+  const hasAccounts = activeAccountCount > 0;
+  const totalCategoryCount = categoriesQuery.data?.length ?? 0;
 
   useEffect(() => {
     setPage(0);
@@ -229,6 +264,7 @@ export function CategoriesPage() {
       await queryClient.invalidateQueries({ queryKey: ["reports"] });
       setDialogOpen(false);
       setEditingCategory(null);
+      setDialogInitialValue(null);
       setFormError(null);
     },
     onError: (error) => setFormError(getApiErrorMessage(error))
@@ -247,13 +283,27 @@ export function CategoriesPage() {
   });
 
   const openCreate = () => {
+    if (!hasAccounts) {
+      navigate("/accounts");
+      return;
+    }
+
     setEditingCategory(null);
+    setDialogInitialValue(null);
     setFormError(null);
     setDialogOpen(true);
   };
 
   const openEdit = (category: CategoryDto) => {
     setEditingCategory(category);
+    setDialogInitialValue(toCategoryFormValues(category));
+    setFormError(null);
+    setDialogOpen(true);
+  };
+
+  const openDuplicate = (category: CategoryDto) => {
+    setEditingCategory(null);
+    setDialogInitialValue(toDuplicateFormValues(category));
     setFormError(null);
     setDialogOpen(true);
   };
@@ -268,12 +318,12 @@ export function CategoriesPage() {
     setSortDirection("asc");
   };
 
-  if (categoriesQuery.isLoading) {
+  if (categoriesQuery.isLoading || accountsQuery.isLoading || transactionsQuery.isLoading) {
     return <LoadingState label="Loading categories" />;
   }
 
-  if (categoriesQuery.error) {
-    return <ErrorState error={categoriesQuery.error} />;
+  if (categoriesQuery.error || accountsQuery.error || transactionsQuery.error) {
+    return <ErrorState error={categoriesQuery.error || accountsQuery.error || transactionsQuery.error} />;
   }
 
   return (
@@ -283,10 +333,19 @@ export function CategoriesPage() {
         eyebrow="Spending groups"
         action={
           <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
-            New Category
+            {hasAccounts ? "New Category" : "Create Account First"}
           </Button>
         }
       />
+
+      {(!hasAccounts || totalCategoryCount === 0 || (transactionsQuery.data?.length ?? 0) === 0) && (
+        <SetupJourney
+          accountCount={activeAccountCount}
+          categoryCount={totalCategoryCount}
+          transactionCount={transactionsQuery.data?.length ?? 0}
+          compact
+        />
+      )}
 
       {deleteMutation.error && (
         <Box sx={{ mb: 2 }}>
@@ -307,10 +366,10 @@ export function CategoriesPage() {
       >
         {categories.length === 0 ? (
           <EmptyState
-            title="No categories found"
+            title={hasAccounts ? "No categories found" : "Create an account before adding categories"}
             action={
               <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
-                New Category
+                {hasAccounts ? "New Category" : "Create Account First"}
               </Button>
             }
           />
@@ -355,6 +414,14 @@ export function CategoriesPage() {
                         </Stack>
                       </TableCell>
                       <TableCell data-label="Actions" align="right">
+                        <Tooltip title="Duplicate category">
+                          <IconButton
+                            aria-label={`Duplicate ${category.name}`}
+                            onClick={() => openDuplicate(category)}
+                          >
+                            <ContentCopyIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
                         <Tooltip title="Edit category">
                           <IconButton aria-label={`Edit ${category.name}`} onClick={() => openEdit(category)}>
                             <EditIcon fontSize="small" />
@@ -393,12 +460,14 @@ export function CategoriesPage() {
 
       <CategoryDialog
         open={dialogOpen}
-        initialValue={editingCategory}
+        initialValue={dialogInitialValue}
+        isEditing={Boolean(editingCategory)}
         isSubmitting={saveMutation.isPending}
         error={formError}
         onClose={() => {
           setDialogOpen(false);
           setEditingCategory(null);
+          setDialogInitialValue(null);
         }}
         onSubmit={(values) => saveMutation.mutate(values)}
       />

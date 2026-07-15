@@ -33,7 +33,11 @@ export function SectionCard({ title, subtitle, action, children }: SectionCardPr
                 </Typography>
               )}
             </Box>
-            {action}
+            {action && (
+              <Box sx={{ width: { xs: "100%", sm: "auto" }, "& .MuiButton-root": { width: { xs: "100%", sm: "auto" } } }}>
+                {action}
+              </Box>
+            )}
           </Stack>
           <Box sx={{ minWidth: 0, overflowX: "auto" }}>{children}</Box>
         </Stack>

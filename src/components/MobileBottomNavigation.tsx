@@ -26,7 +26,7 @@ export function MobileBottomNavigation({ onMore }: MobileBottomNavigationProps) 
         position: "fixed",
         left: 10,
         right: 10,
-        bottom: 10,
+        bottom: "max(10px, env(safe-area-inset-bottom))",
         zIndex: (theme) => theme.zIndex.appBar + 2,
         border: 1,
         borderColor: "divider",
@@ -37,6 +37,7 @@ export function MobileBottomNavigation({ onMore }: MobileBottomNavigationProps) 
     >
       <BottomNavigation
         showLabels
+        sx={{ height: 68, "& .MuiBottomNavigationAction-label": { fontSize: "0.68rem", fontWeight: 800 } }}
         value={value}
         onChange={(_, nextValue: string) => {
           if (nextValue === "more") {

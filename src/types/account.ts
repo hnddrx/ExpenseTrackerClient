@@ -56,6 +56,7 @@ export type CreateAccountDto = {
 
 export type UpdateAccountDto = {
   name: string;
+  openingBalance: number;
   type: AccountType;
   currency: string;
   color: string;
