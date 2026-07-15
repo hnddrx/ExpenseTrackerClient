@@ -31,7 +31,7 @@ type Insight = {
   message: string;
 };
 
-function ChibiMascot({ mood }: { mood: MascotMood }) {
+export function ChibiMascot({ mood }: { mood: MascotMood }) {
   const isConcerned = mood === "concerned";
   const isThinking = mood === "thinking";
   const isCelebrate = mood === "celebrate";

@@ -1,7 +1,7 @@
 import AutoGraphRoundedIcon from "@mui/icons-material/AutoGraphRounded";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
-
+import { ChibiMascot } from "../components/ChibiFinanceAssistant";
 type AppLogoProps = {
   compact?: boolean;
   inverse?: boolean;
@@ -10,20 +10,7 @@ type AppLogoProps = {
 export function AppLogo({ compact = false, inverse = false }: AppLogoProps) {
   return (
     <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, minWidth: 0 }}>
-      <Box
-        sx={{
-          width: 40,
-          height: 40,
-          borderRadius: 2.25,
-          display: "grid",
-          placeItems: "center",
-          color: "common.white",
-          background: "linear-gradient(145deg, #3F7C6F 0%, #235249 100%)",
-          boxShadow: "0 8px 18px rgba(35, 82, 73, 0.2)"
-        }}
-      >
-        <AutoGraphRoundedIcon fontSize="small" />
-      </Box>
+      <ChibiMascot mood="happy" />
       {!compact && (
         <Box sx={{ minWidth: 0 }}>
           <Typography
@@ -32,7 +19,7 @@ export function AppLogo({ compact = false, inverse = false }: AppLogoProps) {
             noWrap
             sx={{ color: inverse ? "common.white" : "text.primary", letterSpacing: "-0.02em" }}
           >
-            ExpenseTracker
+           MoMo ExpenseTracker
           </Typography>
           <Typography
             variant="caption"
