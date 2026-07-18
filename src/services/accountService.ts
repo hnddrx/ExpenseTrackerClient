@@ -23,9 +23,40 @@ export const accountService = {
     return data;
   },
 
-  async updateAccount(id: number, payload: UpdateAccountDto) {
-    const { data } = await httpClient.put<AccountDto>(`/Accounts/${id}`, payload);
-    return data;
+  async updateAccount(
+    id: number,
+    payload: UpdateAccountDto
+  ): Promise<AccountDto> {
+    console.log("Updating account:", {
+      id,
+      payload: structuredClone(payload),
+    });
+
+    const updateResponse = await httpClient.put<AccountDto>(
+      `/Accounts/${id}`,
+      payload,
+      {
+        headers: {
+          "Content-Type": "application/json",
+        },
+      }
+    );
+
+    console.log("PUT status:", updateResponse.status);
+    console.log("PUT response:", updateResponse.data);
+
+    const getResponse = await httpClient.get<AccountDto>(
+      `/Accounts/${id}`,
+      {
+        params: {
+          _t: Date.now(),
+        },
+      }
+    );
+
+    console.log("Latest account from server:", getResponse.data);
+
+    return getResponse.data;
   },
 
   async deleteAccount(id: number) {

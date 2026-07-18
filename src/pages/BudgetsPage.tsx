@@ -1,7 +1,10 @@
 import AddIcon from "@mui/icons-material/Add";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
+import DoneAllRoundedIcon from "@mui/icons-material/DoneAllRounded";
 import Alert from "@mui/material/Alert";
+import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -42,11 +45,13 @@ import {
 import { z } from "zod";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { MetricCard } from "../components/MetricCard";
+import { MonetaryField } from "../components/MonetaryField";
 import { EmptyState, ErrorState, LoadingState } from "../components/QueryState";
 import { PageHeader } from "../components/PageHeader";
 import { SectionCard } from "../components/SectionCard";
 import { SortableTableCell } from "../components/SortableTableCell";
 import { TableToolbar } from "../components/TableToolbar";
+import { accountService } from "../services/accountService";
 import { budgetService } from "../services/budgetService";
 import { categoryService } from "../services/categoryService";
 import type { BudgetDto } from "../types/budget";
@@ -62,6 +67,7 @@ import {
   formatPercent,
   getApiErrorMessage
 } from "../utils/formatters";
+import { getTotalAccountAmount } from "../utils/budget";
 import { getPageRows, sortRows, type SortDirection } from "../utils/table";
 
 const budgetSchema = z.object({
@@ -71,11 +77,46 @@ const budgetSchema = z.object({
   amount: z.coerce.number().positive("Amount must be greater than zero.").max(999999999)
 });
 
+const BUDGET_ACCOUNT_SELECTION_STORAGE_KEY = "budgets:selected-account-ids";
+
+function getStoredBudgetAccountIds() {
+  if (typeof window === "undefined") {
+    return [];
+  }
+
+  try {
+    const parsedValue: unknown = JSON.parse(
+      window.localStorage.getItem(BUDGET_ACCOUNT_SELECTION_STORAGE_KEY) ?? "[]"
+    );
+
+    if (!Array.isArray(parsedValue)) {
+      return [];
+    }
+
+    return parsedValue.filter(
+      (value): value is number =>
+        typeof value === "number" && Number.isInteger(value) && value > 0
+    );
+  } catch {
+    return [];
+  }
+}
+
 type BudgetFormValues = z.infer<typeof budgetSchema>;
+
+function toBudgetFormValues(budget: BudgetDto): BudgetFormValues {
+  return {
+    categoryId: budget.categoryId,
+    year: budget.year,
+    month: budget.month,
+    amount: budget.amount
+  };
+}
 
 type BudgetDialogProps = {
   open: boolean;
-  initialValue: BudgetDto | null;
+  initialValue: BudgetFormValues | null;
+  isEditing: boolean;
   categories: CategoryDto[];
   isSubmitting: boolean;
   error: string | null;
@@ -86,6 +127,7 @@ type BudgetDialogProps = {
 function BudgetDialog({
   open,
   initialValue,
+  isEditing,
   categories,
   isSubmitting,
   error,
@@ -118,7 +160,9 @@ function BudgetDialog({
 
   return (
     <Dialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{initialValue ? "Edit Budget" : "New Budget"}</DialogTitle>
+      <DialogTitle>
+        {isEditing ? "Edit Budget" : initialValue ? "Duplicate Budget" : "New Budget"}
+      </DialogTitle>
       <DialogContent>
         <Stack
           component="form"
@@ -141,7 +185,7 @@ function BudgetDialog({
                   {...field}
                   labelId="budget-category-label"
                   label="Category"
-                  disabled={Boolean(initialValue) || categories.length === 0}
+                  disabled={isEditing || categories.length === 0}
                 >
                   {categories.map((category) => (
                     <MenuItem key={category.id} value={category.id}>
@@ -162,7 +206,7 @@ function BudgetDialog({
                   {...field}
                   label="Year"
                   type="number"
-                  disabled={Boolean(initialValue)}
+                  disabled={isEditing}
                   error={Boolean(fieldState.error)}
                   helperText={fieldState.error?.message}
                   fullWidth
@@ -179,7 +223,7 @@ function BudgetDialog({
                     {...field}
                     labelId="budget-month-label"
                     label="Month"
-                    disabled={Boolean(initialValue)}
+                    disabled={isEditing}
                   >
                     {monthOptions.map((option) => (
                       <MenuItem key={option.value} value={option.value}>
@@ -192,20 +236,12 @@ function BudgetDialog({
               )}
             />
           </Stack>
-          <Controller
+          <MonetaryField
             name="amount"
             control={control}
-            render={({ field, fieldState }) => (
-              <TextField
-                {...field}
-                label="Amount"
-                type="number"
-                inputProps={{ min: 0.01, step: 0.01 }}
-                error={Boolean(fieldState.error)}
-                helperText={fieldState.error?.message}
-                fullWidth
-              />
-            )}
+            label="Budget Amount"
+            allowNegative={false}
+            fullWidth
           />
         </Stack>
       </DialogContent>
@@ -217,7 +253,11 @@ function BudgetDialog({
           type="submit"
           form="budget-form"
           variant="contained"
-          disabled={isSubmitting || categories.length === 0 || (Boolean(initialValue) && !isDirty)}
+          disabled={
+            isSubmitting ||
+            categories.length === 0 ||
+            (isEditing && !isDirty)
+          }
         >
           {isSubmitting ? "Saving" : "Save"}
         </Button>
@@ -226,26 +266,91 @@ function BudgetDialog({
   );
 }
 
+type BudgetFundingStatus = "fully_funded" | "warning" | "underfunded";
+
+const MONEY_EPSILON = 0.005;
+
+function getBudgetFundingStatus(
+  remainingBudget: number,
+  selectedAccountBalance: number
+): BudgetFundingStatus {
+  if (selectedAccountBalance + MONEY_EPSILON >= remainingBudget) {
+    return "fully_funded";
+  }
+
+  const coveragePercentage =
+    remainingBudget <= MONEY_EPSILON
+      ? 100
+      : Math.max(0, (selectedAccountBalance / remainingBudget) * 100);
+
+  return coveragePercentage >= 80 ? "warning" : "underfunded";
+}
+
+function getBudgetFundingStatusLabel(status: BudgetFundingStatus) {
+  if (status === "fully_funded") {
+    return "Fully Funded";
+  }
+
+  if (status === "warning") {
+    return "Funding Warning";
+  }
+
+  return "Underfunded";
+}
+
+function getBudgetFundingStatusColor(status: BudgetFundingStatus) {
+  if (status === "underfunded") {
+    return "error" as const;
+  }
+
+  if (status === "warning") {
+    return "warning" as const;
+  }
+
+  return "success" as const;
+}
+
 function getAlertColor(alertLevel: string) {
   if (alertLevel === "Over Budget") {
-    return "error";
+    return "error" as const;
   }
 
   if (alertLevel === "Warning") {
-    return "warning";
+    return "warning" as const;
   }
 
-  return "success";
+  return "success" as const;
+}
+
+function getSpendingStatusColor(status: string) {
+  if (status === "Over Budget") {
+    return "error" as const;
+  }
+
+  if (status === "Warning") {
+    return "warning" as const;
+  }
+
+  if (status === "Safe") {
+    return "success" as const;
+  }
+
+  return "default" as const;
 }
 
 export function BudgetsPage() {
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingBudget, setEditingBudget] = useState<BudgetDto | null>(null);
+  const [dialogInitialValue, setDialogInitialValue] =
+    useState<BudgetFormValues | null>(null);
   const [deletingBudget, setDeletingBudget] = useState<BudgetDto | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [selectedYear, setSelectedYear] = useState(currentYear);
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
+  const [selectedAccountIds, setSelectedAccountIds] = useState<number[]>(
+    getStoredBudgetAccountIds
+  );
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState("period");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
@@ -259,6 +364,10 @@ export function BudgetsPage() {
   const categoriesQuery = useQuery({
     queryKey: ["categories"],
     queryFn: categoryService.getCategories
+  });
+  const accountsQuery = useQuery({
+    queryKey: ["accounts"],
+    queryFn: accountService.getAccounts
   });
   const summaryQuery = useQuery({
     queryKey: ["budgets", "summary", selectedYear, selectedMonth],
@@ -276,6 +385,28 @@ export function BudgetsPage() {
   useEffect(() => {
     setPage(0);
   }, [search]);
+
+  useEffect(() => {
+    if (!accountsQuery.data) {
+      return;
+    }
+
+    const availableAccountIds = new Set(accountsQuery.data.map((account) => account.id));
+    setSelectedAccountIds((currentIds) =>
+      currentIds.filter((accountId) => availableAccountIds.has(accountId))
+    );
+  }, [accountsQuery.data]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        BUDGET_ACCOUNT_SELECTION_STORAGE_KEY,
+        JSON.stringify(selectedAccountIds)
+      );
+    } catch {
+      // Keep the selection in memory when browser storage is unavailable.
+    }
+  }, [selectedAccountIds]);
 
   const summaryByBudgetId = useMemo(
     () => new Map((summaryQuery.data ?? []).map((summary) => [summary.budgetId, summary])),
@@ -309,10 +440,37 @@ export function BudgetsPage() {
   );
 
   const monthlySummary = summaryQuery.data ?? [];
-  const totalBudget = monthlySummary.reduce((sum, item) => sum + item.budget, 0);
+  const periodBudgets = (budgetsQuery.data ?? []).filter(
+    (budget) => budget.year === selectedYear && budget.month === selectedMonth
+  );
+  const totalBudget = periodBudgets.reduce((sum, budget) => sum + budget.amount, 0);
   const totalActual = monthlySummary.reduce((sum, item) => sum + item.actual, 0);
-  const totalRemaining = totalBudget - totalActual;
+  const remainingBudget = Math.max(totalBudget - totalActual, 0);
+  const budgetOverspend = Math.max(totalActual - totalBudget, 0);
   const totalUsedPercentage = totalBudget <= 0 ? 0 : (totalActual / totalBudget) * 100;
+  const availableAccounts = accountsQuery.data ?? [];
+  const selectedBudgetAccounts = availableAccounts.filter((account) =>
+    selectedAccountIds.includes(account.id)
+  );
+  const activeAccounts = availableAccounts.filter((account) => account.isActive);
+  const allActiveAccountsSelected =
+    activeAccounts.length > 0 &&
+    activeAccounts.every((account) => selectedAccountIds.includes(account.id));
+  const totalSelectedAccountBalance = getTotalAccountAmount(selectedBudgetAccounts);
+
+  // Account balances already decrease when budgeted transactions are posted.
+  // Compare the current balance with the remaining budget, not the original budget,
+  // so the same expense is not counted twice.
+  const fundingDifference = totalSelectedAccountBalance - remainingBudget;
+  const isFundingBalanced = Math.abs(fundingDifference) < MONEY_EPSILON;
+  const fundingCoveragePercentage =
+    remainingBudget <= MONEY_EPSILON
+      ? 100
+      : Math.max(0, (totalSelectedAccountBalance / remainingBudget) * 100);
+  const budgetFundingStatus =
+    selectedBudgetAccounts.length > 0
+      ? getBudgetFundingStatus(remainingBudget, totalSelectedAccountBalance)
+      : null;
 
   const invalidateBudgetSurfaces = async () => {
     await queryClient.invalidateQueries({ queryKey: ["budgets"] });
@@ -322,7 +480,9 @@ export function BudgetsPage() {
   const saveMutation = useMutation({
     mutationFn: (values: BudgetFormValues) => {
       if (editingBudget) {
-        return budgetService.updateBudget(editingBudget.id, { amount: values.amount });
+        return budgetService.updateBudget(editingBudget.id, {
+          amount: values.amount
+        });
       }
 
       return budgetService.createBudget({
@@ -336,6 +496,7 @@ export function BudgetsPage() {
       await invalidateBudgetSurfaces();
       setDialogOpen(false);
       setEditingBudget(null);
+      setDialogInitialValue(null);
       setFormError(null);
     },
     onError: (error) => setFormError(getApiErrorMessage(error))
@@ -362,6 +523,7 @@ export function BudgetsPage() {
   const refresh = () => {
     void budgetsQuery.refetch();
     void categoriesQuery.refetch();
+    void accountsQuery.refetch();
     void summaryQuery.refetch();
     void alertsQuery.refetch();
     void budgetVsActualQuery.refetch();
@@ -369,12 +531,21 @@ export function BudgetsPage() {
 
   const openCreate = () => {
     setEditingBudget(null);
+    setDialogInitialValue(null);
     setFormError(null);
     setDialogOpen(true);
   };
 
   const openEdit = (budget: BudgetDto) => {
     setEditingBudget(budget);
+    setDialogInitialValue(toBudgetFormValues(budget));
+    setFormError(null);
+    setDialogOpen(true);
+  };
+
+  const openDuplicate = (budget: BudgetDto) => {
+    setEditingBudget(null);
+    setDialogInitialValue(toBudgetFormValues(budget));
     setFormError(null);
     setDialogOpen(true);
   };
@@ -382,12 +553,14 @@ export function BudgetsPage() {
   const loading =
     budgetsQuery.isLoading ||
     categoriesQuery.isLoading ||
+    accountsQuery.isLoading ||
     summaryQuery.isLoading ||
     alertsQuery.isLoading ||
     budgetVsActualQuery.isLoading;
   const error =
     budgetsQuery.error ||
     categoriesQuery.error ||
+    accountsQuery.error ||
     summaryQuery.error ||
     alertsQuery.error ||
     budgetVsActualQuery.error;
@@ -438,22 +611,301 @@ export function BudgetsPage() {
         </FormControl>
       </Stack>
 
-      <Box
-        sx={{
-          display: "grid",
-          gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", xl: "repeat(4, 1fr)" },
-          gap: 2,
-          mb: 2
-        }}
-      >
-        <MetricCard title="Budgeted" value={formatCurrency(totalBudget)} />
-        <MetricCard title="Actual" value={formatCurrency(totalActual)} tone="warning" />
-        <MetricCard
-          title="Remaining"
-          value={formatCurrency(totalRemaining)}
-          tone={totalRemaining >= 0 ? "success" : "error"}
-        />
-        <MetricCard title="Used" value={formatPercent(totalUsedPercentage)} />
+      <Box sx={{ mb: 2 }}>
+        <SectionCard
+          title="Budget Funding Accounts"
+          subtitle="Choose the accounts that will fund the budgets for the selected month."
+        >
+          <Stack spacing={2.5} sx={{ minWidth: 0 }}>
+            <Stack spacing={0.75} sx={{ width: "100%", minWidth: 0 }}>
+              <Typography
+                component="label"
+                htmlFor="budget-funding-accounts"
+                variant="body2"
+                fontWeight={700}
+                color="text.primary"
+              >
+                Accounts used to fund all budgets
+              </Typography>
+
+              <Stack
+                direction={{ xs: "column", md: "row" }}
+                spacing={1.25}
+                alignItems={{ xs: "stretch", md: "flex-start" }}
+                sx={{ width: "100%", minWidth: 0 }}
+              >
+                <Autocomplete
+                  multiple
+                  fullWidth
+                  disableCloseOnSelect
+                  options={availableAccounts}
+                  value={selectedBudgetAccounts}
+                  getOptionLabel={(account) => account.name}
+                  isOptionEqualToValue={(option, value) => option.id === value.id}
+                  getOptionDisabled={(account) =>
+                    !account.isActive && !selectedAccountIds.includes(account.id)
+                  }
+                  onChange={(_, selectedAccounts) =>
+                    setSelectedAccountIds(selectedAccounts.map((account) => account.id))
+                  }
+                  sx={{
+                    flex: 1,
+                    width: "100%",
+                    minWidth: 0,
+                    "& .MuiOutlinedInput-root": {
+                      minHeight: 56,
+                      borderRadius: 2.5,
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      py: 0.5
+                    },
+                    "& .MuiAutocomplete-tag": {
+                      maxWidth: { xs: 180, sm: 240 }
+                    }
+                  }}
+                  renderTags={(selectedAccounts, getTagProps) =>
+                    selectedAccounts.map((account, index) => {
+                      const { key, ...tagProps } = getTagProps({ index });
+
+                      return (
+                        <Chip
+                          key={key}
+                          {...tagProps}
+                          size="small"
+                          label={
+                            <Stack
+                              direction="row"
+                              spacing={0.75}
+                              alignItems="center"
+                              sx={{ minWidth: 0 }}
+                            >
+                              <Box
+                                sx={{
+                                  width: 8,
+                                  height: 8,
+                                  borderRadius: "50%",
+                                  bgcolor: account.color,
+                                  flexShrink: 0
+                                }}
+                              />
+                              <Box
+                                component="span"
+                                sx={{
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap"
+                                }}
+                              >
+                                {account.name}
+                              </Box>
+                            </Stack>
+                          }
+                        />
+                      );
+                    })
+                  }
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      id="budget-funding-accounts"
+                      placeholder={
+                        selectedBudgetAccounts.length === 0
+                          ? "Select one or more accounts"
+                          : undefined
+                      }
+                      helperText={`Used for the ${formatMonth(
+                        selectedYear,
+                        selectedMonth
+                      )} budget funding comparison.`}
+                      inputProps={{
+                        ...params.inputProps,
+                        "aria-label": "Accounts used to fund all budgets"
+                      }}
+                    />
+                  )}
+                />
+
+                <Tooltip
+                  title={
+                    allActiveAccountsSelected
+                      ? "All active accounts are already selected"
+                      : `Select all ${activeAccounts.length} active accounts`
+                  }
+                >
+                  <span>
+                    <Button
+                      variant="outlined"
+                      startIcon={<DoneAllRoundedIcon />}
+                      onClick={() =>
+                        setSelectedAccountIds(activeAccounts.map((account) => account.id))
+                      }
+                      disabled={activeAccounts.length === 0 || allActiveAccountsSelected}
+                      sx={{
+                        minHeight: 56,
+                        width: { xs: "100%", md: "auto" },
+                        px: 2.25,
+                        borderRadius: 2.5,
+                        whiteSpace: "nowrap",
+                        textTransform: "none",
+                        fontWeight: 800,
+                        borderWidth: 1.5,
+                        borderColor: "primary.main",
+                        color: "primary.main",
+                        bgcolor: "background.paper",
+                        boxShadow: "none",
+                        "&:hover": {
+                          borderWidth: 1.5,
+                          borderColor: "primary.dark",
+                          bgcolor: "action.hover",
+                          boxShadow: "none"
+                        },
+                        "&.Mui-disabled": {
+                          borderWidth: 1.5,
+                          borderColor: "divider",
+                          bgcolor: "action.disabledBackground",
+                          color: "text.disabled"
+                        }
+                      }}
+                    >
+                      <Stack direction="row" spacing={1} alignItems="center">
+                        <Box component="span">
+                          {allActiveAccountsSelected
+                            ? "All active selected"
+                            : "Select all active"}
+                        </Box>
+                        <Box
+                          component="span"
+                          sx={{
+                            minWidth: 24,
+                            height: 24,
+                            px: 0.75,
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            borderRadius: 999,
+                            bgcolor: allActiveAccountsSelected
+                              ? "action.selected"
+                              : "primary.main",
+                            color: allActiveAccountsSelected
+                              ? "text.disabled"
+                              : "primary.contrastText",
+                            fontSize: "0.75rem",
+                            fontWeight: 900
+                          }}
+                        >
+                          {activeAccounts.length}
+                        </Box>
+                      </Stack>
+                    </Button>
+                  </span>
+                </Tooltip>
+              </Stack>
+            </Stack>
+
+            <Box
+              sx={{
+                display: "grid",
+                gridTemplateColumns: {
+                  xs: "1fr",
+                  sm: "repeat(2, 1fr)",
+                  xl: "repeat(4, 1fr)"
+                },
+                gap: 2
+              }}
+            >
+              <MetricCard
+                title="Selected Account Balance"
+                value={formatCurrency(totalSelectedAccountBalance)}
+                helper={`${selectedBudgetAccounts.length} account${
+                  selectedBudgetAccounts.length === 1 ? "" : "s"
+                } selected`}
+                tone="primary"
+              />
+              <MetricCard
+                title="Total Budgeted"
+                value={formatCurrency(totalBudget)}
+                helper={formatMonth(selectedYear, selectedMonth)}
+                tone="neutral"
+              />
+              <MetricCard
+                title="Budget Spent"
+                value={formatCurrency(totalActual)}
+                helper={`${formatPercent(totalUsedPercentage)} of total budget used`}
+                tone={
+                  budgetOverspend > MONEY_EPSILON
+                    ? "error"
+                    : totalUsedPercentage >= 80
+                      ? "warning"
+                      : "neutral"
+                }
+              />
+              <MetricCard
+                title={budgetOverspend > MONEY_EPSILON ? "Budget Overspent" : "Remaining Budget"}
+                value={formatCurrency(
+                  budgetOverspend > MONEY_EPSILON ? budgetOverspend : remainingBudget
+                )}
+                helper={
+                  budgetOverspend > MONEY_EPSILON
+                    ? "Actual spending exceeds the total budget"
+                    : "Total budget minus budgeted expenses"
+                }
+                tone={budgetOverspend > MONEY_EPSILON ? "error" : "success"}
+              />
+              <MetricCard
+                title={
+                  selectedBudgetAccounts.length === 0
+                    ? "Funding Difference"
+                    : isFundingBalanced
+                      ? "Fully Allocated"
+                      : fundingDifference > 0
+                        ? "Funding Surplus"
+                        : "Funding Shortfall"
+                }
+                value={
+                  selectedBudgetAccounts.length === 0
+                    ? "—"
+                    : formatCurrency(Math.abs(fundingDifference))
+                }
+                helper={
+                  selectedBudgetAccounts.length === 0
+                    ? "Select accounts to compare available funding"
+                    : isFundingBalanced
+                      ? "Current account balance exactly covers the remaining budget"
+                      : fundingDifference > 0
+                        ? "Amount left after covering the remaining budget"
+                        : "Additional funding needed to cover the remaining budget"
+                }
+                tone={
+                  selectedBudgetAccounts.length === 0
+                    ? "neutral"
+                    : fundingDifference < -MONEY_EPSILON
+                      ? "error"
+                      : "success"
+                }
+              />
+              <MetricCard
+                title="Budget Funding Status"
+                value={
+                  budgetFundingStatus
+                    ? getBudgetFundingStatusLabel(budgetFundingStatus)
+                    : "Select accounts"
+                }
+                helper={
+                  !budgetFundingStatus
+                    ? "No funding accounts selected"
+                    : remainingBudget <= MONEY_EPSILON
+                      ? "There is no remaining budget left to fund"
+                      : `${formatPercent(fundingCoveragePercentage)} of the remaining budget is funded`
+                }
+                tone={
+                  budgetFundingStatus
+                    ? getBudgetFundingStatusColor(budgetFundingStatus)
+                    : "neutral"
+                }
+              />
+            </Box>
+          </Stack>
+        </SectionCard>
       </Box>
 
       {deleteMutation.error && (
@@ -515,6 +967,7 @@ export function BudgetsPage() {
             isRefreshing={
               budgetsQuery.isFetching ||
               categoriesQuery.isFetching ||
+              accountsQuery.isFetching ||
               summaryQuery.isFetching ||
               alertsQuery.isFetching ||
               budgetVsActualQuery.isFetching
@@ -549,7 +1002,7 @@ export function BudgetsPage() {
                     <SortableTableCell sortKey="used" activeKey={sortKey} direction={sortDirection} onSort={handleSort}>
                       Utilization
                     </SortableTableCell>
-                    <TableCell>Status</TableCell>
+                    <TableCell>Spending Status</TableCell>
                     <TableCell align="right">Actions</TableCell>
                   </TableRow>
                 </TableHead>
@@ -557,7 +1010,7 @@ export function BudgetsPage() {
                   {pageRows.map((budget) => {
                     const summary = summaryByBudgetId.get(budget.id);
                     const percentageUsed = summary?.percentageUsed ?? 0;
-                    const status = summary
+                    const spendingStatus = summary
                       ? summary.isOverBudget
                         ? "Over Budget"
                         : percentageUsed >= 80
@@ -601,15 +1054,23 @@ export function BudgetsPage() {
                             </Typography>
                           </Stack>
                         </TableCell>
-                        <TableCell data-label="Status">
+                        <TableCell data-label="Spending Status">
                           <Chip
                             size="small"
-                            label={status}
-                            color={getAlertColor(status)}
+                            label={spendingStatus}
+                            color={getSpendingStatusColor(spendingStatus)}
                             variant="outlined"
                           />
                         </TableCell>
                         <TableCell data-label="Actions" align="right">
+                          <Tooltip title="Duplicate budget">
+                            <IconButton
+                              aria-label={`Duplicate ${budget.category} budget`}
+                              onClick={() => openDuplicate(budget)}
+                            >
+                              <ContentCopyIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
                           <Tooltip title="Edit budget">
                             <IconButton
                               aria-label={`Edit ${budget.category} budget`}
@@ -652,13 +1113,15 @@ export function BudgetsPage() {
 
       <BudgetDialog
         open={dialogOpen}
-        initialValue={editingBudget}
+        initialValue={dialogInitialValue}
+        isEditing={Boolean(editingBudget)}
         categories={categoriesQuery.data ?? []}
         isSubmitting={saveMutation.isPending}
         error={formError}
         onClose={() => {
           setDialogOpen(false);
           setEditingBudget(null);
+          setDialogInitialValue(null);
         }}
         onSubmit={(values) => saveMutation.mutate(values)}
       />

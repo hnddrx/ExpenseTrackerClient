@@ -60,6 +60,7 @@ import {
   rowsPerPageOptions,
   transactionTypeOptions
 } from "../utils/constants";
+import { getUserScopedItem, setUserScopedItem } from "../utils/storage";
 import { formatCurrency, formatDate, formatPercent, getSelectedCurrency } from "../utils/formatters";
 import {
   exportSectionsToCsv,
@@ -73,7 +74,7 @@ type ChartType = "line" | "bar" | "pie";
 type ChartId = "monthlyTrends" | "topCategories" | "cashFlow" | "dailySpending" | "monthlyOverview" | "categoryComparison";
 type ChartConfig = { id: ChartId; title: string; visible: boolean; type: ChartType; allowedTypes: ChartType[] };
 
-const reportChartSettingsKey = "expense-tracker:report-chart-settings";
+const reportChartSettingsKey = "report-chart-settings";
 
 const defaultChartConfig: ChartConfig[] = [
   { id: "monthlyTrends", title: "Monthly Trends", visible: true, type: "line", allowedTypes: ["line", "bar"] },
@@ -86,7 +87,7 @@ const defaultChartConfig: ChartConfig[] = [
 
 function getInitialChartConfig() {
   try {
-    const saved = JSON.parse(localStorage.getItem(reportChartSettingsKey) ?? "null") as Array<Partial<ChartConfig>> | null;
+    const saved = JSON.parse(getUserScopedItem(reportChartSettingsKey) ?? "null") as Array<Partial<ChartConfig>> | null;
     if (!saved) return defaultChartConfig;
 
     return defaultChartConfig.map((item) => {
@@ -134,7 +135,7 @@ export function ReportsPage() {
   const statisticsQuery = useQuery({ queryKey: ["reports", "statistics", selectedYear], queryFn: () => reportService.getStatistics(selectedYear) });
 
   useEffect(() => setPage(0), [search, typeFilter, limit]);
-  useEffect(() => localStorage.setItem(reportChartSettingsKey, JSON.stringify(chartConfig)), [chartConfig]);
+  useEffect(() => setUserScopedItem(reportChartSettingsKey, JSON.stringify(chartConfig)), [chartConfig]);
 
   const largestTransactions = useMemo(() => {
     const searchValue = search.trim().toLowerCase();

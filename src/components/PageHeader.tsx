@@ -40,7 +40,21 @@ export function PageHeader({ title, eyebrow, action }: PageHeaderProps) {
           {title}
         </Typography>
       </Box>
-      {action && <Box sx={{ flexShrink: 0 }}>{action}</Box>}
+      {action && (
+        <Box
+          sx={{
+            flexShrink: 0,
+            width: { xs: "100%", sm: "auto" },
+            "& > .MuiStack-root": {
+              width: { xs: "100%", sm: "auto" },
+              flexWrap: "wrap"
+            },
+            "& .MuiButton-root": { flex: { xs: "1 1 140px", sm: "initial" } }
+          }}
+        >
+          {action}
+        </Box>
+      )}
     </Box>
   );
 }

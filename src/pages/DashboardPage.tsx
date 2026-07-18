@@ -2,6 +2,9 @@ import AccountBalanceWalletRoundedIcon from "@mui/icons-material/AccountBalanceW
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
 import AssessmentRoundedIcon from "@mui/icons-material/AssessmentRounded";
+import CalendarMonthRoundedIcon from "@mui/icons-material/CalendarMonthRounded";
+import FlagRoundedIcon from "@mui/icons-material/FlagRounded";
+import SpeedRoundedIcon from "@mui/icons-material/SpeedRounded";
 import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
 import ReceiptLongRoundedIcon from "@mui/icons-material/ReceiptLongRounded";
@@ -20,6 +23,7 @@ import LinearProgress from "@mui/material/LinearProgress";
 import Stack from "@mui/material/Stack";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
+import useMediaQuery from "@mui/material/useMediaQuery";
 import { alpha, useTheme } from "@mui/material/styles";
 import { useQuery } from "@tanstack/react-query";
 import dayjs from "dayjs";
@@ -37,11 +41,20 @@ import {
   XAxis,
   YAxis
 } from "recharts";
+import { ChibiFinanceAssistant } from "../components/ChibiFinanceAssistant";
 import { MetricCard } from "../components/MetricCard";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../components/QueryState";
 import { SectionCard } from "../components/SectionCard";
+import { SetupJourney } from "../components/SetupJourney";
+import { useAuth } from "../hooks/useAuth";
+import { usePreferences } from "../hooks/usePreferences";
+import { budgetService } from "../services/budgetService";
+import { accountService } from "../services/accountService";
+import { categoryService } from "../services/categoryService";
 import { dashboardService } from "../services/dashboardService";
+import { financialGoalService } from "../services/financialGoalService";
+import { recurringTransactionService } from "../services/recurringTransactionService";
 import { reportService } from "../services/reportService";
 import { transactionService } from "../services/transactionService";
 import { TransactionType } from "../types/transaction";
@@ -65,6 +78,9 @@ function getGreeting() {
 export function DashboardPage() {
   const navigate = useNavigate();
   const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+  const { user } = useAuth();
+  const { displayName, showFinanceAssistant, dashboardWidgets } = usePreferences();
   const summaryQuery = useQuery({
     queryKey: ["dashboard", "summary"],
     queryFn: dashboardService.getSummary
@@ -81,17 +97,47 @@ export function DashboardPage() {
     queryKey: ["transactions"],
     queryFn: transactionService.getTransactions
   });
+  const accountsQuery = useQuery({
+    queryKey: ["accounts"],
+    queryFn: accountService.getAccounts
+  });
+  const categoriesQuery = useQuery({
+    queryKey: ["categories"],
+    queryFn: categoryService.getCategories
+  });
+  const budgetSummaryQuery = useQuery({
+    queryKey: ["budgets", "summary", currentYear, dayjs().month() + 1],
+    queryFn: () => budgetService.getSummary(currentYear, dayjs().month() + 1),
+    enabled: dashboardWidgets.budgetPulse,
+    retry: false
+  });
+  const upcomingPaymentsQuery = useQuery({
+    queryKey: ["recurring-transactions", "upcoming", 30],
+    queryFn: () => recurringTransactionService.getUpcoming(30),
+    enabled: dashboardWidgets.upcomingPayments,
+    retry: false
+  });
+  const goalSummaryQuery = useQuery({
+    queryKey: ["financial-goals", "summary"],
+    queryFn: financialGoalService.getSummary,
+    enabled: dashboardWidgets.goalProgress,
+    retry: false
+  });
 
   const isLoading =
     summaryQuery.isLoading ||
     breakdownQuery.isLoading ||
     monthlyQuery.isLoading ||
-    transactionsQuery.isLoading;
+    transactionsQuery.isLoading ||
+    accountsQuery.isLoading ||
+    categoriesQuery.isLoading;
   const error =
     summaryQuery.error ||
     breakdownQuery.error ||
     monthlyQuery.error ||
-    transactionsQuery.error;
+    transactionsQuery.error ||
+    accountsQuery.error ||
+    categoriesQuery.error;
 
   const recentTransactions = useMemo(
     () =>
@@ -106,6 +152,11 @@ export function DashboardPage() {
     void breakdownQuery.refetch();
     void monthlyQuery.refetch();
     void transactionsQuery.refetch();
+    void accountsQuery.refetch();
+    void categoriesQuery.refetch();
+    if (dashboardWidgets.budgetPulse) void budgetSummaryQuery.refetch();
+    if (dashboardWidgets.upcomingPayments) void upcomingPaymentsQuery.refetch();
+    if (dashboardWidgets.goalProgress) void goalSummaryQuery.refetch();
   };
 
   if (isLoading) {
@@ -137,14 +188,45 @@ export function DashboardPage() {
       ? ((summary?.totalExpense ?? 0) / (summary?.totalIncome ?? 1)) * 100
       : 0;
   const topCategory = breakdown[0];
+  const budgetSummary = budgetSummaryQuery.data ?? [];
+  const totalBudget = budgetSummary.reduce((sum, item) => sum + item.budget, 0);
+  const totalBudgetActual = budgetSummary.reduce((sum, item) => sum + item.actual, 0);
+  const budgetUsage = totalBudget > 0 ? (totalBudgetActual / totalBudget) * 100 : 0;
+  const overBudgetCount = budgetSummary.filter((item) => item.isOverBudget).length;
+  const upcomingExpenses = (upcomingPaymentsQuery.data ?? [])
+    .filter((item) => item.type === TransactionType.Expense)
+    .sort((a, b) => dayjs(a.nextRunDate).valueOf() - dayjs(b.nextRunDate).valueOf());
+  const upcomingExpenseTotal = upcomingExpenses.reduce((sum, item) => sum + item.amount, 0);
+  const safeToSpend = (summary?.balance ?? 0) - upcomingExpenseTotal;
+  const nextPayment = upcomingExpenses[0];
+  const goalSummary = goalSummaryQuery.data;
+  const activeAccountCount = (accountsQuery.data ?? []).filter((account) => account.isActive).length;
+  const categoryCount = categoriesQuery.data?.length ?? 0;
+  const transactionCount = transactionsQuery.data?.length ?? 0;
+  const hasAccounts = activeAccountCount > 0;
+  const hasCategories = categoryCount > 0;
+  const canCreateTransaction = hasAccounts && hasCategories;
+  const primaryAction = !hasAccounts
+    ? { label: "Create account", path: "/accounts" }
+    : !hasCategories
+      ? { label: "Create categories", path: "/categories" }
+      : { label: "Add transaction", path: "/expenses?new=1" };
+  const assistantName =
+    displayName?.trim().split(/\s+/)[0] ||
+    user?.email?.split("@")[0]?.replace(/[._-]+/g, " ") ||
+    "there";
 
   return (
     <>
       <PageHeader
-        title={`${getGreeting()} 👋`}
+        title={`${getGreeting()}, ${assistantName} 👋`}
         eyebrow={`${dayjs().format("dddd, MMMM D")} · Here is your money overview`}
         action={
-          <Stack direction="row" spacing={1}>
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{ width: { xs: "100%", sm: "auto" }, "& .MuiButton-root": { flex: { xs: 1, sm: "initial" } } }}
+          >
             <Tooltip title="Refresh dashboard">
               <IconButton onClick={refresh} sx={{ border: 1, borderColor: "divider" }}>
                 <RefreshRoundedIcon fontSize="small" />
@@ -153,13 +235,35 @@ export function DashboardPage() {
             <Button
               variant="contained"
               startIcon={<AddRoundedIcon />}
-              onClick={() => navigate("/expenses?new=1")}
+              onClick={() => navigate(primaryAction.path)}
             >
-              Add transaction
+              {primaryAction.label}
             </Button>
           </Stack>
         }
       />
+
+      {(!canCreateTransaction || transactionCount === 0) && (
+        <SetupJourney
+          accountCount={activeAccountCount}
+          categoryCount={categoryCount}
+          transactionCount={transactionCount}
+        />
+      )}
+
+      {showFinanceAssistant && (
+        <ChibiFinanceAssistant
+          name={assistantName}
+          balance={summary?.balance ?? 0}
+          income={summary?.totalIncome ?? 0}
+          expenses={summary?.totalExpense ?? 0}
+          transactionCount={summary?.transactionCount ?? 0}
+          savingsRate={savingsRate}
+          topCategory={topCategory}
+          onAddTransaction={() => navigate(canCreateTransaction ? "/expenses?new=1" : primaryAction.path)}
+          onOpenReports={() => navigate("/reports")}
+        />
+      )}
 
       <Box
         sx={{
@@ -361,6 +465,127 @@ export function DashboardPage() {
         />
       </Box>
 
+      {(dashboardWidgets.budgetPulse || dashboardWidgets.upcomingPayments || dashboardWidgets.goalProgress) && (
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: {
+              xs: "1fr",
+              md: "repeat(3, minmax(0, 1fr))"
+            },
+            gap: 2,
+            mt: 2
+          }}
+        >
+          {dashboardWidgets.budgetPulse && (
+            <Card elevation={0}>
+              <CardContent sx={{ p: 2.5, "&:last-child": { pb: 2.5 } }}>
+                <Stack spacing={2}>
+                  <Stack direction="row" justifyContent="space-between" alignItems="center">
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" fontWeight={850}>BUDGET PULSE</Typography>
+                      <Typography variant="h6" fontWeight={900} sx={{ mt: 0.35 }}>
+                        {budgetSummaryQuery.isError ? "Unavailable" : budgetSummaryQuery.isPending ? "Loading…" : totalBudget > 0 ? formatPercent(budgetUsage) : "Not set"}
+                      </Typography>
+                    </Box>
+                    <Box sx={{ width: 42, height: 42, display: "grid", placeItems: "center", borderRadius: 2.25, color: "primary.main", bgcolor: alpha(theme.palette.primary.main, 0.09) }}>
+                      <SpeedRoundedIcon />
+                    </Box>
+                  </Stack>
+                  <LinearProgress
+                    variant="determinate"
+                    value={Math.max(0, Math.min(100, budgetUsage))}
+                    color={budgetUsage > 100 ? "error" : budgetUsage >= 80 ? "warning" : "primary"}
+                  />
+                  <Typography variant="body2" color="text.secondary">
+                    {budgetSummaryQuery.isError
+                      ? "Budget data could not be loaded right now. Open Budgets to try again."
+                      : totalBudget > 0
+                        ? `${formatCurrency(Math.max(totalBudget - totalBudgetActual, 0))} left across ${budgetSummary.length} budget${budgetSummary.length === 1 ? "" : "s"}${overBudgetCount ? ` · ${overBudgetCount} over limit` : ""}.`
+                        : "Create a monthly budget to see spending pace and remaining allowance here."}
+                  </Typography>
+                  <Button size="small" endIcon={<ArrowForwardRoundedIcon />} onClick={() => navigate("/budgets")} sx={{ alignSelf: "flex-start" }}>
+                    Manage budgets
+                  </Button>
+                </Stack>
+              </CardContent>
+            </Card>
+          )}
+
+          {dashboardWidgets.upcomingPayments && (
+            <Card elevation={0}>
+              <CardContent sx={{ p: 2.5, "&:last-child": { pb: 2.5 } }}>
+                <Stack spacing={2}>
+                  <Stack direction="row" justifyContent="space-between" alignItems="center">
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" fontWeight={850}>SAFE TO SPEND</Typography>
+                      <Typography variant="h6" fontWeight={900} color={safeToSpend < 0 ? "error.main" : "text.primary"} sx={{ mt: 0.35 }}>
+                        {upcomingPaymentsQuery.isError ? "Unavailable" : upcomingPaymentsQuery.isPending ? "Loading…" : formatCurrency(safeToSpend)}
+                      </Typography>
+                    </Box>
+                    <Box sx={{ width: 42, height: 42, display: "grid", placeItems: "center", borderRadius: 2.25, color: "secondary.main", bgcolor: alpha(theme.palette.secondary.main, 0.1) }}>
+                      <CalendarMonthRoundedIcon />
+                    </Box>
+                  </Stack>
+                  <Typography variant="body2" color="text.secondary">
+                    {upcomingPaymentsQuery.isError
+                      ? "Upcoming recurring payments could not be loaded right now."
+                      : upcomingExpenses.length > 0
+                        ? `After reserving ${formatCurrency(upcomingExpenseTotal)} for ${upcomingExpenses.length} upcoming payment${upcomingExpenses.length === 1 ? "" : "s"}.`
+                        : "No recurring expenses are due in the next 30 days. Your calendar is behaving—for now."}
+                  </Typography>
+                  {nextPayment && (
+                    <Chip
+                      variant="outlined"
+                      label={`Next: ${nextPayment.category} · ${formatDate(nextPayment.nextRunDate)}`}
+                      sx={{ alignSelf: "flex-start", maxWidth: "100%" }}
+                    />
+                  )}
+                  <Button size="small" endIcon={<ArrowForwardRoundedIcon />} onClick={() => navigate("/recurring-transactions")} sx={{ alignSelf: "flex-start" }}>
+                    View recurring
+                  </Button>
+                </Stack>
+              </CardContent>
+            </Card>
+          )}
+
+          {dashboardWidgets.goalProgress && (
+            <Card elevation={0}>
+              <CardContent sx={{ p: 2.5, "&:last-child": { pb: 2.5 } }}>
+                <Stack spacing={2}>
+                  <Stack direction="row" justifyContent="space-between" alignItems="center">
+                    <Box>
+                      <Typography variant="caption" color="text.secondary" fontWeight={850}>GOAL MOMENTUM</Typography>
+                      <Typography variant="h6" fontWeight={900} sx={{ mt: 0.35 }}>
+                        {goalSummaryQuery.isError ? "Unavailable" : goalSummaryQuery.isPending ? "Loading…" : goalSummary?.activeGoals ? formatPercent(goalSummary.overallPercentageCompleted) : "No active goals"}
+                      </Typography>
+                    </Box>
+                    <Box sx={{ width: 42, height: 42, display: "grid", placeItems: "center", borderRadius: 2.25, color: "success.main", bgcolor: alpha(theme.palette.success.main, 0.09) }}>
+                      <FlagRoundedIcon />
+                    </Box>
+                  </Stack>
+                  <LinearProgress
+                    variant="determinate"
+                    value={Math.max(0, Math.min(100, goalSummary?.overallPercentageCompleted ?? 0))}
+                    color="success"
+                  />
+                  <Typography variant="body2" color="text.secondary">
+                    {goalSummaryQuery.isError
+                      ? "Goal progress could not be loaded right now. Open Goals to try again."
+                      : goalSummary?.activeGoals
+                        ? `${formatCurrency(goalSummary.totalSavedAmount)} saved toward ${formatCurrency(goalSummary.totalTargetAmount)} across ${goalSummary.activeGoals} active goal${goalSummary.activeGoals === 1 ? "" : "s"}.`
+                        : "Give your savings a job by creating a target, amount, and date."}
+                  </Typography>
+                  <Button size="small" endIcon={<ArrowForwardRoundedIcon />} onClick={() => navigate("/financial-goals")} sx={{ alignSelf: "flex-start" }}>
+                    View goals
+                  </Button>
+                </Stack>
+              </CardContent>
+            </Card>
+          )}
+        </Box>
+      )}
+
       <Box
         sx={{
           display: "grid",
@@ -380,9 +605,12 @@ export function DashboardPage() {
           {monthlyData.length === 0 ? (
             <EmptyState title="No monthly report data yet" />
           ) : (
-            <Box sx={{ height: { xs: 280, sm: 340 }, minWidth: 620 }}>
+            <Box sx={{ height: { xs: 255, sm: 340 }, minWidth: 0, width: "100%" }}>
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={monthlyData} margin={{ top: 10, right: 8, left: -12, bottom: 0 }}>
+                <AreaChart
+                  data={monthlyData}
+                  margin={{ top: 10, right: isMobile ? 0 : 8, left: isMobile ? 0 : -12, bottom: 0 }}
+                >
                   <defs>
                     <linearGradient id="incomeGradient" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor={theme.palette.success.main} stopOpacity={0.26} />
@@ -394,9 +622,16 @@ export function DashboardPage() {
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="4 6" vertical={false} stroke={theme.palette.divider} />
-                  <XAxis dataKey="monthName" tickLine={false} axisLine={false} tick={{ fill: theme.palette.text.secondary, fontSize: 12 }} />
+                  <XAxis
+                    dataKey="monthName"
+                    interval={isMobile ? 2 : 0}
+                    tickLine={false}
+                    axisLine={false}
+                    tick={{ fill: theme.palette.text.secondary, fontSize: isMobile ? 10 : 12 }}
+                  />
                   <YAxis
-                    tickFormatter={(value) => `$${Number(value) / 1000}k`}
+                    hide={isMobile}
+                    tickFormatter={(value) => `${Number(value) / 1000}k`}
                     tickLine={false}
                     axisLine={false}
                     tick={{ fill: theme.palette.text.secondary, fontSize: 12 }}
@@ -492,13 +727,14 @@ export function DashboardPage() {
       <Box
         sx={{
           display: "grid",
-          gridTemplateColumns: { xs: "1fr", xl: "minmax(0, 1.1fr) minmax(340px, 0.9fr)" },
+          gridTemplateColumns: { xs: "1fr", xl: dashboardWidgets.recentActivity ? "minmax(0, 1.1fr) minmax(340px, 0.9fr)" : "1fr" },
           gap: 2,
           mt: 2
         }}
       >
-        <SectionCard
-          title="Recent activity"
+        {dashboardWidgets.recentActivity && (
+          <SectionCard
+            title="Recent activity"
           action={
             <Button size="small" endIcon={<ArrowForwardRoundedIcon />} onClick={() => navigate("/expenses")}>
               View all
@@ -515,8 +751,8 @@ export function DashboardPage() {
                 return (
                   <Stack
                     key={transaction.id}
-                    direction="row"
-                    alignItems="center"
+                    direction={{ xs: "column", sm: "row" }}
+                    alignItems={{ xs: "stretch", sm: "center" }}
                     justifyContent="space-between"
                     gap={2}
                     sx={{ py: 1.35 }}
@@ -548,7 +784,7 @@ export function DashboardPage() {
                         </Typography>
                       </Box>
                     </Stack>
-                    <Stack alignItems="flex-end" flexShrink={0}>
+                    <Stack alignItems={{ xs: "flex-start", sm: "flex-end" }} flexShrink={0} sx={{ pl: { xs: 7.25, sm: 0 } }}>
                       <Typography fontWeight={850} color={isIncome ? "success.main" : "text.primary"}>
                         {isIncome ? "+" : "-"}
                         {formatCurrency(transaction.amount)}
@@ -566,7 +802,8 @@ export function DashboardPage() {
               })}
             </Stack>
           )}
-        </SectionCard>
+          </SectionCard>
+        )}
 
         <SectionCard title="Smart snapshot">
           <Stack spacing={2.25}>

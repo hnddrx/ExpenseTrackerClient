@@ -1,5 +1,12 @@
 import type { PropsWithChildren } from "react";
-import { Fragment, createContext, useMemo, useState } from "react";
+import { createContext, useCallback, useEffect, useMemo, useState } from "react";
+import { useAuthContext } from "./AuthContext";
+import {
+  getUserScopedItem,
+  removeUserScopedItem,
+  setUserScopedItem,
+  type UserStorageIdentity
+} from "../utils/storage";
 
 export type CurrencyCode =
   | "USD"
@@ -20,9 +27,17 @@ export type CurrencyOption = {
   symbol: string;
 };
 
+export type DashboardWidgetKey =
+  | "budgetPulse"
+  | "upcomingPayments"
+  | "goalProgress"
+  | "recentActivity";
+
+export type DashboardWidgetPreferences = Record<DashboardWidgetKey, boolean>;
+
 export const currencyOptions: CurrencyOption[] = [
-  { code: "USD", label: "US Dollar", locale: "en-US", symbol: "$" },
   { code: "PHP", label: "Philippine Peso", locale: "en-PH", symbol: "₱" },
+  { code: "USD", label: "US Dollar", locale: "en-US", symbol: "$" },
   { code: "EUR", label: "Euro", locale: "en-IE", symbol: "€" },
   { code: "GBP", label: "British Pound", locale: "en-GB", symbol: "£" },
   { code: "JPY", label: "Japanese Yen", locale: "ja-JP", symbol: "¥" },
@@ -33,16 +48,46 @@ export const currencyOptions: CurrencyOption[] = [
   { code: "INR", label: "Indian Rupee", locale: "en-IN", symbol: "₹" }
 ];
 
-const currencyKey = "expense-tracker:currency";
-const profileImageKey = "expense-tracker:profile-image";
+const keys = {
+  currency: "currency",
+  profileImage: "profile-image",
+  displayName: "display-name",
+  onboardingCompleted: "onboarding-completed-v1",
+  showFinanceAssistant: "show-finance-assistant",
+  dashboardWidgets: "dashboard-widgets"
+} as const;
 
-function getInitialCurrency(): CurrencyCode {
-  const saved = localStorage.getItem(currencyKey) as CurrencyCode | null;
+const defaultDashboardWidgets: DashboardWidgetPreferences = {
+  budgetPulse: true,
+  upcomingPayments: true,
+  goalProgress: true,
+  recentActivity: true
+};
+
+function readCurrency(identity?: UserStorageIdentity): CurrencyCode {
+  const saved = getUserScopedItem(keys.currency, identity) as CurrencyCode | null;
   return currencyOptions.some((option) => option.code === saved) ? saved! : "USD";
 }
 
-function getInitialProfileImage() {
-  return localStorage.getItem(profileImageKey);
+function readBoolean(
+  key: string,
+  fallback: boolean,
+  identity?: UserStorageIdentity
+) {
+  const saved = getUserScopedItem(key, identity);
+  return saved === null ? fallback : saved === "true";
+}
+
+function readWidgets(identity?: UserStorageIdentity): DashboardWidgetPreferences {
+  try {
+    const saved = JSON.parse(
+      getUserScopedItem(keys.dashboardWidgets, identity) ?? "null"
+    ) as Partial<DashboardWidgetPreferences> | null;
+
+    return { ...defaultDashboardWidgets, ...(saved ?? {}) };
+  } catch {
+    return defaultDashboardWidgets;
+  }
 }
 
 type PreferencesContextValue = {
@@ -51,44 +96,202 @@ type PreferencesContextValue = {
   setCurrency: (currency: CurrencyCode) => void;
   profileImage: string | null;
   setProfileImage: (image: string | null) => void;
+  displayName: string | null;
+  setDisplayName: (name: string | null) => void;
+  onboardingCompleted: boolean;
+  setOnboardingCompleted: (completed: boolean) => void;
+  showFinanceAssistant: boolean;
+  setShowFinanceAssistant: (show: boolean) => void;
+  dashboardWidgets: DashboardWidgetPreferences;
+  setDashboardWidget: (key: DashboardWidgetKey, visible: boolean) => void;
+  initializeNewUserPreferences: (email: string, displayName: string) => void;
+  resetPreferences: () => void;
 };
 
 export const PreferencesContext = createContext<PreferencesContextValue | undefined>(undefined);
 
 export function PreferencesProvider({ children }: PropsWithChildren) {
-  const [currency, setCurrencyState] = useState<CurrencyCode>(getInitialCurrency);
-  const [profileImage, setProfileImageState] = useState<string | null>(getInitialProfileImage);
+  const { user } = useAuthContext();
+  const userIdentity = user?.email ?? user?.userId ?? null;
+  const [currency, setCurrencyState] = useState<CurrencyCode>("USD");
+  const [profileImage, setProfileImageState] = useState<string | null>(null);
+  const [displayName, setDisplayNameState] = useState<string | null>(null);
+  const [onboardingCompleted, setOnboardingCompletedState] = useState(true);
+  const [showFinanceAssistant, setShowFinanceAssistantState] = useState(true);
+  const [dashboardWidgets, setDashboardWidgetsState] =
+    useState<DashboardWidgetPreferences>(defaultDashboardWidgets);
 
-  const setCurrency = (nextCurrency: CurrencyCode) => {
-    localStorage.setItem(currencyKey, nextCurrency);
-    setCurrencyState(nextCurrency);
-  };
-
-  const setProfileImage = (image: string | null) => {
-    if (image) {
-      localStorage.setItem(profileImageKey, image);
-    } else {
-      localStorage.removeItem(profileImageKey);
+  useEffect(() => {
+    if (!userIdentity) {
+      setCurrencyState("USD");
+      setProfileImageState(null);
+      setDisplayNameState(null);
+      setOnboardingCompletedState(true);
+      setShowFinanceAssistantState(true);
+      setDashboardWidgetsState(defaultDashboardWidgets);
+      return;
     }
 
-    setProfileImageState(image);
-  };
+    setCurrencyState(readCurrency(user));
+    setProfileImageState(getUserScopedItem(keys.profileImage, user));
+    setDisplayNameState(getUserScopedItem(keys.displayName, user));
+    setOnboardingCompletedState(
+      readBoolean(keys.onboardingCompleted, true, user)
+    );
+    setShowFinanceAssistantState(
+      readBoolean(keys.showFinanceAssistant, true, user)
+    );
+    setDashboardWidgetsState(readWidgets(user));
+  }, [user, userIdentity]);
+
+  const setCurrency = useCallback(
+    (nextCurrency: CurrencyCode) => {
+      if (!userIdentity) return;
+      setUserScopedItem(keys.currency, nextCurrency, user);
+      setCurrencyState(nextCurrency);
+    },
+    [user, userIdentity]
+  );
+
+  const setProfileImage = useCallback(
+    (image: string | null) => {
+      if (!userIdentity) return;
+
+      if (image) {
+        setUserScopedItem(keys.profileImage, image, user);
+      } else {
+        removeUserScopedItem(keys.profileImage, user);
+      }
+
+      setProfileImageState(image);
+    },
+    [user, userIdentity]
+  );
+
+  const setDisplayName = useCallback(
+    (name: string | null) => {
+      if (!userIdentity) return;
+      const normalizedName = name?.trim() || null;
+
+      if (normalizedName) {
+        setUserScopedItem(keys.displayName, normalizedName, user);
+      } else {
+        removeUserScopedItem(keys.displayName, user);
+      }
+
+      setDisplayNameState(normalizedName);
+    },
+    [user, userIdentity]
+  );
+
+  const setOnboardingCompleted = useCallback(
+    (completed: boolean) => {
+      if (!userIdentity) return;
+      setUserScopedItem(keys.onboardingCompleted, String(completed), user);
+      setOnboardingCompletedState(completed);
+    },
+    [user, userIdentity]
+  );
+
+  const setShowFinanceAssistant = useCallback(
+    (show: boolean) => {
+      if (!userIdentity) return;
+      setUserScopedItem(keys.showFinanceAssistant, String(show), user);
+      setShowFinanceAssistantState(show);
+    },
+    [user, userIdentity]
+  );
+
+  const setDashboardWidget = useCallback(
+    (key: DashboardWidgetKey, visible: boolean) => {
+      if (!userIdentity) return;
+
+      setDashboardWidgetsState((current) => {
+        const next = { ...current, [key]: visible };
+        setUserScopedItem(keys.dashboardWidgets, JSON.stringify(next), user);
+        return next;
+      });
+    },
+    [user, userIdentity]
+  );
+
+  const initializeNewUserPreferences = useCallback(
+    (email: string, nextDisplayName: string) => {
+      const identity = email.trim().toLowerCase();
+      setUserScopedItem(keys.currency, "USD", identity);
+      setUserScopedItem(keys.displayName, nextDisplayName.trim(), identity);
+      setUserScopedItem(keys.onboardingCompleted, "false", identity);
+      setUserScopedItem(keys.showFinanceAssistant, "true", identity);
+      setUserScopedItem(
+        keys.dashboardWidgets,
+        JSON.stringify(defaultDashboardWidgets),
+        identity
+      );
+
+      setCurrencyState("USD");
+      setDisplayNameState(nextDisplayName.trim());
+      setProfileImageState(null);
+      setOnboardingCompletedState(false);
+      setShowFinanceAssistantState(true);
+      setDashboardWidgetsState(defaultDashboardWidgets);
+    },
+    []
+  );
+
+  const resetPreferences = useCallback(() => {
+    if (!userIdentity) return;
+
+    Object.values(keys).forEach((key) => removeUserScopedItem(key, user));
+    removeUserScopedItem("report-chart-settings", user);
+    setCurrencyState("USD");
+    setProfileImageState(null);
+    setDisplayNameState(null);
+    setOnboardingCompletedState(true);
+    setShowFinanceAssistantState(true);
+    setDashboardWidgetsState(defaultDashboardWidgets);
+  }, [user, userIdentity]);
 
   const value = useMemo<PreferencesContextValue>(
     () => ({
       currency,
       currencyOption:
-        currencyOptions.find((option) => option.code === currency) ?? currencyOptions[0],
+        currencyOptions.find((option) => option.code === currency) ??
+        currencyOptions[0],
       setCurrency,
       profileImage,
-      setProfileImage
+      setProfileImage,
+      displayName,
+      setDisplayName,
+      onboardingCompleted,
+      setOnboardingCompleted,
+      showFinanceAssistant,
+      setShowFinanceAssistant,
+      dashboardWidgets,
+      setDashboardWidget,
+      initializeNewUserPreferences,
+      resetPreferences
     }),
-    [currency, profileImage]
+    [
+      currency,
+      dashboardWidgets,
+      displayName,
+      initializeNewUserPreferences,
+      onboardingCompleted,
+      profileImage,
+      resetPreferences,
+      setCurrency,
+      setDashboardWidget,
+      setDisplayName,
+      setOnboardingCompleted,
+      setProfileImage,
+      setShowFinanceAssistant,
+      showFinanceAssistant
+    ]
   );
 
   return (
     <PreferencesContext.Provider value={value}>
-      <Fragment key={currency}>{children}</Fragment>
+      {children}
     </PreferencesContext.Provider>
   );
 }

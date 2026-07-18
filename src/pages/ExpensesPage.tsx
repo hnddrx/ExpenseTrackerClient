@@ -1,4 +1,5 @@
 import AddIcon from "@mui/icons-material/Add";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
 import Alert from "@mui/material/Alert";
@@ -15,6 +16,7 @@ import IconButton from "@mui/material/IconButton";
 import InputLabel from "@mui/material/InputLabel";
 import MenuItem from "@mui/material/MenuItem";
 import Select from "@mui/material/Select";
+import Snackbar from "@mui/material/Snackbar";
 import Stack from "@mui/material/Stack";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
@@ -28,14 +30,16 @@ import Typography from "@mui/material/Typography";
 import dayjs from "dayjs";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { MonetaryField } from "../components/MonetaryField";
 import { EmptyState, ErrorState, LoadingState } from "../components/QueryState";
 import { PageHeader } from "../components/PageHeader";
 import { SectionCard } from "../components/SectionCard";
+import { SetupJourney } from "../components/SetupJourney";
 import { SortableTableCell } from "../components/SortableTableCell";
 import { TableToolbar } from "../components/TableToolbar";
 import { accountService } from "../services/accountService";
@@ -70,9 +74,44 @@ const transactionSchema = z.object({
 
 type TransactionFormValues = z.infer<typeof transactionSchema>;
 
+function toTransactionFormValues(
+  transaction: TransactionDto,
+  categories: CategoryDto[],
+  accounts: AccountDto[]
+): CreateTransactionDto {
+  return {
+    type: transaction.type,
+    categoryId:
+      categories.find((category) => category.name === transaction.category)?.id ??
+      categories[0]?.id ??
+      0,
+    accountId:
+      transaction.accountId ??
+      accounts.find((account) => account.isActive)?.id ??
+      accounts[0]?.id ??
+      0,
+    amount: transaction.amount,
+    notes: transaction.notes ?? "",
+    date: dayjs(transaction.date).format("YYYY-MM-DD")
+  };
+}
+
+function toDuplicateFormValues(
+  transaction: TransactionDto,
+  categories: CategoryDto[],
+  accounts: AccountDto[]
+): CreateTransactionDto {
+  return {
+    ...toTransactionFormValues(transaction, categories, accounts),
+    date: dayjs().format("YYYY-MM-DD")
+  };
+}
+
 type TransactionDialogProps = {
   open: boolean;
-  initialValue: TransactionDto | null;
+  initialValue: CreateTransactionDto | null;
+  originalTransaction: TransactionDto | null;
+  isEditing: boolean;
   categories: CategoryDto[];
   accounts: AccountDto[];
   isSubmitting: boolean;
@@ -81,25 +120,11 @@ type TransactionDialogProps = {
   onSubmit: (values: CreateTransactionDto) => void;
 };
 
-function getInitialCategoryId(transaction: TransactionDto | null, categories: CategoryDto[]) {
-  if (!transaction) {
-    return categories[0]?.id ?? 0;
-  }
-
-  return categories.find((category) => category.name === transaction.category)?.id ?? 0;
-}
-
-function getInitialAccountId(transaction: TransactionDto | null, accounts: AccountDto[]) {
-  if (!transaction) {
-    return accounts.find((account) => account.isActive)?.id ?? accounts[0]?.id ?? 0;
-  }
-
-  return transaction.accountId ?? accounts[0]?.id ?? 0;
-}
-
 function TransactionDialog({
   open,
   initialValue,
+  originalTransaction,
+  isEditing,
   categories,
   accounts,
   isSubmitting,
@@ -111,6 +136,7 @@ function TransactionDialog({
     control,
     handleSubmit,
     reset,
+    watch,
     formState: { isDirty }
   } = useForm<TransactionFormValues>({
     resolver: zodResolver(transactionSchema),
@@ -127,17 +153,83 @@ function TransactionDialog({
   useEffect(() => {
     reset({
       type: initialValue?.type ?? TransactionType.Expense,
-      categoryId: getInitialCategoryId(initialValue, categories),
-      accountId: getInitialAccountId(initialValue, accounts),
+      categoryId: initialValue?.categoryId ?? categories[0]?.id ?? 0,
+      accountId:
+        initialValue?.accountId ??
+        accounts.find((account) => account.isActive)?.id ??
+        accounts[0]?.id ??
+        0,
       amount: initialValue?.amount ?? 0,
       notes: initialValue?.notes ?? "",
-      date: initialValue
-        ? dayjs(initialValue.date).format("YYYY-MM-DD")
-        : dayjs().format("YYYY-MM-DD")
+      date: initialValue?.date ?? dayjs().format("YYYY-MM-DD")
     });
   }, [accounts, categories, initialValue, open, reset]);
 
-  const submit = handleSubmit((values) =>
+  const [balanceToastOpen, setBalanceToastOpen] = useState(false);
+  const wasOverBalanceRef = useRef(false);
+  const selectedType = Number(watch("type"));
+  const selectedAccountId = Number(watch("accountId"));
+  const enteredAmount = Number(watch("amount")) || 0;
+
+  const selectedAccount = useMemo(
+    () => accounts.find((account) => account.id === selectedAccountId) ?? null,
+    [accounts, selectedAccountId]
+  );
+
+  const availableExpenseBalance = useMemo(() => {
+    if (!selectedAccount) {
+      return 0;
+    }
+
+    let availableBalance = Number(selectedAccount.currentBalance) || 0;
+
+    // When editing a transaction on the same account, first reverse the
+    // original transaction before validating the replacement amount.
+    if (isEditing && originalTransaction) {
+      const originalAccountId =
+        originalTransaction.accountId ??
+        accounts.find((account) => account.name === originalTransaction.account)?.id;
+
+      if (originalAccountId === selectedAccount.id) {
+        if (originalTransaction.type === TransactionType.Expense) {
+          availableBalance += originalTransaction.amount;
+        } else if (originalTransaction.type === TransactionType.Income) {
+          availableBalance -= originalTransaction.amount;
+        }
+      }
+    }
+
+    return Math.max(availableBalance, 0);
+  }, [accounts, isEditing, originalTransaction, selectedAccount]);
+
+  const amountExceedsAccountBalance =
+    selectedType === TransactionType.Expense &&
+    Boolean(selectedAccount) &&
+    enteredAmount > availableExpenseBalance + 0.005;
+
+  useEffect(() => {
+    if (!open) {
+      setBalanceToastOpen(false);
+      wasOverBalanceRef.current = false;
+      return;
+    }
+
+    if (amountExceedsAccountBalance && !wasOverBalanceRef.current) {
+      setBalanceToastOpen(true);
+    }
+
+    wasOverBalanceRef.current = amountExceedsAccountBalance;
+  }, [amountExceedsAccountBalance, open]);
+
+  const submit = handleSubmit((values) => {
+    if (
+      values.type === TransactionType.Expense &&
+      values.amount > availableExpenseBalance + 0.005
+    ) {
+      setBalanceToastOpen(true);
+      return;
+    }
+
     onSubmit({
       type: values.type as TransactionType,
       categoryId: values.categoryId,
@@ -145,12 +237,13 @@ function TransactionDialog({
       amount: values.amount,
       notes: values.notes ?? "",
       date: values.date
-    })
-  );
+    });
+  });
 
   return (
-    <Dialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{initialValue ? "Edit Transaction" : "New Transaction"}</DialogTitle>
+    <>
+      <Dialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
+      <DialogTitle>{isEditing ? "Edit Transaction" : "New Transaction"}</DialogTitle>
       <DialogContent>
         <Stack component="form" id="transaction-form" spacing={2.25} sx={{ pt: 1 }} onSubmit={submit}>
           {error && <Alert severity="error">{error}</Alert>}
@@ -240,21 +333,26 @@ function TransactionDialog({
               )}
             />
           </Stack>
-          <Controller
-            name="amount"
-            control={control}
-            render={({ field, fieldState }) => (
-              <TextField
-                {...field}
-                label="Amount"
-                type="number"
-                inputProps={{ min: 0.01, step: 0.01 }}
-                error={Boolean(fieldState.error)}
-                helperText={fieldState.error?.message}
-                fullWidth
-              />
+          <Box>
+            <MonetaryField
+              name="amount"
+              control={control}
+              label="Amount"
+              allowNegative={false}
+              fullWidth
+            />
+          
+            {selectedType === TransactionType.Expense && selectedAccount && (
+              <FormHelperText
+                error={amountExceedsAccountBalance}
+                sx={{ mx: 1.75, mt: 0.75 }}
+              >
+                {amountExceedsAccountBalance
+                  ? `Amount exceeds the ${formatCurrency(availableExpenseBalance)} available balance of ${selectedAccount.name}.`
+                  : `Available balance: ${formatCurrency(availableExpenseBalance)}`}
+              </FormHelperText>
             )}
-          />
+          </Box>
           <Controller
             name="notes"
             control={control}
@@ -284,21 +382,47 @@ function TransactionDialog({
             isSubmitting ||
             categories.length === 0 ||
             accounts.length === 0 ||
-            (Boolean(initialValue) && !isDirty)
+            amountExceedsAccountBalance ||
+            (isEditing && !isDirty)
           }
         >
           {isSubmitting ? "Saving" : "Save"}
         </Button>
       </DialogActions>
     </Dialog>
+
+      <Snackbar
+        open={balanceToastOpen}
+        autoHideDuration={5000}
+        onClose={(_, reason) => {
+          if (reason !== "clickaway") {
+            setBalanceToastOpen(false);
+          }
+        }}
+        anchorOrigin={{ vertical: "top", horizontal: "center" }}
+      >
+        <Alert
+          severity="error"
+          variant="filled"
+          onClose={() => setBalanceToastOpen(false)}
+          sx={{ width: "100%" }}
+        >
+          {selectedAccount
+            ? `Expense amount cannot exceed the ${formatCurrency(availableExpenseBalance)} available balance of ${selectedAccount.name}.`
+            : "Expense amount cannot exceed the selected account balance."}
+        </Alert>
+      </Snackbar>
+    </>
   );
 }
 
 export function ExpensesPage() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<TransactionDto | null>(null);
+  const [dialogInitialValue, setDialogInitialValue] = useState<CreateTransactionDto | null>(null);
   const [deletingTransaction, setDeletingTransaction] = useState<TransactionDto | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<"all" | TransactionType>("all");
@@ -320,6 +444,16 @@ export function ExpensesPage() {
     queryKey: ["accounts"],
     queryFn: accountService.getAccounts
   });
+  const activeAccountCount = (accountsQuery.data ?? []).filter((account) => account.isActive).length;
+  const categoryCount = categoriesQuery.data?.length ?? 0;
+  const hasAccounts = activeAccountCount > 0;
+  const hasCategories = categoryCount > 0;
+  const canCreateTransaction = hasAccounts && hasCategories;
+  const createActionLabel = !hasAccounts
+    ? "Create Account First"
+    : !hasCategories
+      ? "Create Categories First"
+      : "New Transaction";
 
   useEffect(() => {
     setPage(0);
@@ -379,6 +513,7 @@ export function ExpensesPage() {
       await invalidateTransactionSurfaces();
       setDialogOpen(false);
       setEditingTransaction(null);
+      setDialogInitialValue(null);
       setFormError(null);
     },
     onError: (error) => setFormError(getApiErrorMessage(error))
@@ -393,27 +528,82 @@ export function ExpensesPage() {
   });
 
   const openCreate = () => {
+    if (!hasAccounts) {
+      navigate("/accounts");
+      return;
+    }
+
+    if (!hasCategories) {
+      navigate("/categories");
+      return;
+    }
+
     setEditingTransaction(null);
+    setDialogInitialValue(null);
     setFormError(null);
     setDialogOpen(true);
   };
 
   const openEdit = (transaction: TransactionDto) => {
     setEditingTransaction(transaction);
+    setDialogInitialValue(
+      toTransactionFormValues(
+        transaction,
+        categoriesQuery.data ?? [],
+        accountsQuery.data ?? []
+      )
+    );
+    setFormError(null);
+    setDialogOpen(true);
+  };
+
+  const openDuplicate = (transaction: TransactionDto) => {
+    setEditingTransaction(null);
+    setDialogInitialValue(
+      toDuplicateFormValues(
+        transaction,
+        categoriesQuery.data ?? [],
+        accountsQuery.data ?? []
+      )
+    );
     setFormError(null);
     setDialogOpen(true);
   };
 
   useEffect(() => {
-    if (searchParams.get("new") !== "1") {
+    if (
+      searchParams.get("new") !== "1" ||
+      accountsQuery.isLoading ||
+      categoriesQuery.isLoading
+    ) {
+      return;
+    }
+
+    setSearchParams({}, { replace: true });
+
+    if (!hasAccounts) {
+      navigate("/accounts", { replace: true });
+      return;
+    }
+
+    if (!hasCategories) {
+      navigate("/categories", { replace: true });
       return;
     }
 
     setEditingTransaction(null);
+    setDialogInitialValue(null);
     setFormError(null);
     setDialogOpen(true);
-    setSearchParams({}, { replace: true });
-  }, [searchParams, setSearchParams]);
+  }, [
+    accountsQuery.isLoading,
+    categoriesQuery.isLoading,
+    hasAccounts,
+    hasCategories,
+    navigate,
+    searchParams,
+    setSearchParams
+  ]);
 
   const handleSort = (key: string) => {
     if (sortKey === key) {
@@ -450,10 +640,19 @@ export function ExpensesPage() {
         eyebrow="Income and expenses"
         action={
           <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
-            New Transaction
+            {createActionLabel}
           </Button>
         }
       />
+
+      {!canCreateTransaction && (
+        <SetupJourney
+          accountCount={activeAccountCount}
+          categoryCount={categoryCount}
+          transactionCount={transactionsQuery.data?.length ?? 0}
+          compact
+        />
+      )}
 
       {deleteMutation.error && (
         <Box sx={{ mb: 2 }}>
@@ -501,10 +700,14 @@ export function ExpensesPage() {
       >
         {transactions.length === 0 ? (
           <EmptyState
-            title="No transactions found"
+            title={
+              canCreateTransaction
+                ? "No transactions found"
+                : "Complete account and category setup before adding transactions"
+            }
             action={
               <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
-                New Transaction
+                {createActionLabel}
               </Button>
             }
           />
@@ -592,6 +795,14 @@ export function ExpensesPage() {
                         {formatCurrency(transaction.amount)}
                       </TableCell>
                       <TableCell data-label="Actions" align="right">
+                        <Tooltip title="Duplicate transaction">
+                          <IconButton
+                            aria-label={`Duplicate transaction ${transaction.id}`}
+                            onClick={() => openDuplicate(transaction)}
+                          >
+                            <ContentCopyIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
                         <Tooltip title="Edit transaction">
                           <IconButton
                             aria-label={`Edit transaction ${transaction.id}`}
@@ -633,7 +844,9 @@ export function ExpensesPage() {
 
       <TransactionDialog
         open={dialogOpen}
-        initialValue={editingTransaction}
+        initialValue={dialogInitialValue}
+        originalTransaction={editingTransaction}
+        isEditing={Boolean(editingTransaction)}
         categories={categoriesQuery.data ?? []}
         accounts={accountsQuery.data ?? []}
         isSubmitting={saveMutation.isPending}
@@ -641,6 +854,7 @@ export function ExpensesPage() {
         onClose={() => {
           setDialogOpen(false);
           setEditingTransaction(null);
+          setDialogInitialValue(null);
         }}
         onSubmit={(values) => saveMutation.mutate(values)}
       />

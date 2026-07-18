@@ -35,3 +35,53 @@ npm run build
 - Added profile photo upload, preview, replacement, and removal using browser-local storage.
 - Converted primary data tables into labeled card layouts on mobile screens.
 - Existing files under `src/services` and `src/api` were not changed.
+
+## Chibi Assistant, Mobile, and PWA Update
+
+- Added an original chibi anime finance mascot named **Momo** to the dashboard.
+- Momo changes expression and conversation based on balance, income versus expenses, transaction count, savings rate, and top spending category.
+- Added rotating personalized insights and quick actions for transactions and reports.
+- Stored the registration display name locally so the dashboard and mascot can greet newly registered users by first name; existing users fall back to their email name.
+- Improved mobile chart sizing, recent-activity layout, page actions, table action cells, narrow-screen cards, pagination, safe-area spacing, bottom navigation, and chatbot positioning.
+- Added a complete Progressive Web App setup:
+  - Web app manifest
+  - 192px, 512px, maskable, and Apple touch icons
+  - Service worker and app-shell caching
+  - Standalone mobile display
+  - Android/Chrome/Edge install prompt
+  - iPhone/iPad Safari Add to Home Screen instructions
+- Added the install control under **Settings → Install on your device**.
+- Updated the finance chatbot so it can guide users to the app installation settings.
+
+## Per-user preferences, onboarding, and smart widgets
+
+- Replaced shared preference keys with user-scoped storage based on the authenticated email (with user ID fallback).
+- Profile photo, display name, currency, theme, dashboard widget visibility, walkthrough completion, and report chart configuration are now isolated per user.
+- Logout now clears only the authentication session; it no longer deletes or leaks another user's preferences.
+- Added a mandatory first-use walkthrough for newly registered users. Existing users can replay it from Settings.
+- Added editable display names and clearer account/profile controls.
+- Expanded Settings with per-user appearance, dashboard controls, walkthrough replay, reset controls, and clearer privacy explanations.
+- Added optional dashboard widgets for budget pulse, safe-to-spend after upcoming recurring payments, and financial goal momentum.
+- Added graceful fallback messages when optional widget endpoints are unavailable.
+- Removed legacy global preference keys to prevent old shared values from appearing under another account.
+
+### Persistence scope
+
+These frontend preferences are isolated per user on the current browser/device. Cross-device synchronization would require a backend user-preferences endpoint.
+
+## Enforced Core Setup Flow
+
+The first-use flow now follows the actual transaction data requirements:
+
+1. Create at least one active account.
+2. Create at least one category.
+3. Create the first transaction.
+
+Implementation details:
+- Added a responsive `SetupJourney` progress card to the Dashboard, Accounts, Categories, and Transactions pages.
+- The onboarding walkthrough now ends by sending a new user to Accounts.
+- Categories cannot be created before an active account exists; the call-to-action redirects to Accounts.
+- Transactions cannot be created before both an active account and at least one category exist.
+- Direct links such as `/expenses?new=1` safely redirect to the missing prerequisite instead of opening an unusable form.
+- Navigation order and mobile bottom navigation now follow Accounts → Categories → Transactions.
+- The setup card disappears after the user records the first transaction.

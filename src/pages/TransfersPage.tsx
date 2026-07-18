@@ -1,4 +1,5 @@
 import AddIcon from "@mui/icons-material/Add";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
 import Alert from "@mui/material/Alert";
@@ -32,6 +33,7 @@ import { useSearchParams } from "react-router-dom";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { MonetaryField } from "../components/MonetaryField";
 import { EmptyState, ErrorState, LoadingState } from "../components/QueryState";
 import { PageHeader } from "../components/PageHeader";
 import { SectionCard } from "../components/SectionCard";
@@ -63,9 +65,27 @@ const transferSchema = z
 
 type TransferFormValues = z.infer<typeof transferSchema>;
 
+function toTransferFormValues(transfer: TransferDto): CreateTransferDto {
+  return {
+    fromAccountId: transfer.fromAccountId,
+    toAccountId: transfer.toAccountId,
+    amount: transfer.amount,
+    transferDate: dayjs(transfer.transferDate).format("YYYY-MM-DD"),
+    notes: transfer.notes ?? ""
+  };
+}
+
+function toDuplicateFormValues(transfer: TransferDto): CreateTransferDto {
+  return {
+    ...toTransferFormValues(transfer),
+    transferDate: dayjs().format("YYYY-MM-DD")
+  };
+}
+
 type TransferDialogProps = {
   open: boolean;
-  initialValue: TransferDto | null;
+  initialValue: CreateTransferDto | null;
+  isEditing: boolean;
   accounts: AccountDto[];
   isSubmitting: boolean;
   error: string | null;
@@ -73,7 +93,7 @@ type TransferDialogProps = {
   onSubmit: (values: CreateTransferDto) => void;
 };
 
-function getDefaultAccountIds(transfer: TransferDto | null, accounts: AccountDto[]) {
+function getDefaultAccountIds(transfer: CreateTransferDto | null, accounts: AccountDto[]) {
   const activeAccounts = accounts.filter((account) => account.isActive);
 
   if (transfer) {
@@ -92,6 +112,7 @@ function getDefaultAccountIds(transfer: TransferDto | null, accounts: AccountDto
 function TransferDialog({
   open,
   initialValue,
+  isEditing,
   accounts,
   isSubmitting,
   error,
@@ -129,7 +150,7 @@ function TransferDialog({
 
   return (
     <Dialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{initialValue ? "Edit Transfer" : "New Transfer"}</DialogTitle>
+      <DialogTitle>{isEditing ? "Edit Transfer" : "New Transfer"}</DialogTitle>
       <DialogContent>
         <Stack
           component="form"
@@ -179,20 +200,12 @@ function TransferDialog({
             />
           </Stack>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-            <Controller
+            <MonetaryField
               name="amount"
               control={control}
-              render={({ field, fieldState }) => (
-                <TextField
-                  {...field}
-                  label="Amount"
-                  type="number"
-                  inputProps={{ min: 0.01, step: 0.01 }}
-                  error={Boolean(fieldState.error)}
-                  helperText={fieldState.error?.message}
-                  fullWidth
-                />
-              )}
+              label="Amount"
+              allowNegative={false}
+              fullWidth
             />
             <Controller
               name="transferDate"
@@ -238,7 +251,7 @@ function TransferDialog({
           disabled={
             isSubmitting ||
             accounts.filter((account) => account.isActive).length < 2 ||
-            (Boolean(initialValue) && !isDirty)
+            (isEditing && !isDirty)
           }
         >
           {isSubmitting ? "Saving" : "Save"}
@@ -253,6 +266,7 @@ export function TransfersPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingTransfer, setEditingTransfer] = useState<TransferDto | null>(null);
+  const [dialogInitialValue, setDialogInitialValue] = useState<CreateTransferDto | null>(null);
   const [deletingTransfer, setDeletingTransfer] = useState<TransferDto | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -322,6 +336,7 @@ export function TransfersPage() {
       await invalidateTransferSurfaces();
       setDialogOpen(false);
       setEditingTransfer(null);
+      setDialogInitialValue(null);
       setFormError(null);
     },
     onError: (error) => setFormError(getApiErrorMessage(error))
@@ -347,12 +362,21 @@ export function TransfersPage() {
 
   const openCreate = () => {
     setEditingTransfer(null);
+    setDialogInitialValue(null);
     setFormError(null);
     setDialogOpen(true);
   };
 
   const openEdit = (transfer: TransferDto) => {
     setEditingTransfer(transfer);
+    setDialogInitialValue(toTransferFormValues(transfer));
+    setFormError(null);
+    setDialogOpen(true);
+  };
+
+  const openDuplicate = (transfer: TransferDto) => {
+    setEditingTransfer(null);
+    setDialogInitialValue(toDuplicateFormValues(transfer));
     setFormError(null);
     setDialogOpen(true);
   };
@@ -363,6 +387,7 @@ export function TransfersPage() {
     }
 
     setEditingTransfer(null);
+    setDialogInitialValue(null);
     setFormError(null);
     setDialogOpen(true);
     setSearchParams({}, { replace: true });
@@ -460,6 +485,14 @@ export function TransfersPage() {
                         </Typography>
                       </TableCell>
                       <TableCell data-label="Actions" align="right">
+                        <Tooltip title="Duplicate transfer">
+                          <IconButton
+                            aria-label={`Duplicate transfer ${transfer.id}`}
+                            onClick={() => openDuplicate(transfer)}
+                          >
+                            <ContentCopyIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
                         <Tooltip title="Edit transfer">
                           <IconButton
                             aria-label={`Edit transfer ${transfer.id}`}
@@ -501,13 +534,15 @@ export function TransfersPage() {
 
       <TransferDialog
         open={dialogOpen}
-        initialValue={editingTransfer}
+        initialValue={dialogInitialValue}
+        isEditing={Boolean(editingTransfer)}
         accounts={accountsQuery.data ?? []}
         isSubmitting={saveMutation.isPending}
         error={formError}
         onClose={() => {
           setDialogOpen(false);
           setEditingTransfer(null);
+          setDialogInitialValue(null);
         }}
         onSubmit={(values) => saveMutation.mutate(values)}
       />

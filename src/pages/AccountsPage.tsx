@@ -1,4 +1,5 @@
 import AddIcon from "@mui/icons-material/Add";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
@@ -36,12 +37,16 @@ import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { MetricCard } from "../components/MetricCard";
+import { MonetaryField } from "../components/MonetaryField";
 import { EmptyState, ErrorState, LoadingState } from "../components/QueryState";
 import { PageHeader } from "../components/PageHeader";
 import { SectionCard } from "../components/SectionCard";
+import { SetupJourney } from "../components/SetupJourney";
 import { SortableTableCell } from "../components/SortableTableCell";
 import { TableToolbar } from "../components/TableToolbar";
 import { accountService } from "../services/accountService";
+import { categoryService } from "../services/categoryService";
+import { transactionService } from "../services/transactionService";
 import { AccountType, type AccountDetailsDto, type AccountDto } from "../types/account";
 import {
   accountIconOptions,
@@ -68,13 +73,47 @@ const accountSchema = z.object({
 
 type AccountFormValues = z.infer<typeof accountSchema>;
 
+const defaultAccountFormValues: AccountFormValues = {
+  name: "",
+  type: AccountType.Cash,
+  openingBalance: 0,
+  currency: "PHP",
+  color: "#6366F1",
+  icon: "account_balance_wallet",
+  includeInNetWorth: true,
+  isActive: true
+};
+
+function toAccountFormValues(account: AccountDto): AccountFormValues {
+  return {
+    name: account.name,
+    type: account.type,
+    openingBalance: account.openingBalance,
+    currency: account.currency,
+    color: account.color || "#6366F1",
+    icon: account.icon || "account_balance_wallet",
+    includeInNetWorth: account.includeInNetWorth,
+    isActive: account.isActive
+  };
+}
+
+function toDuplicateFormValues(account: AccountDto): AccountFormValues {
+  return {
+    ...toAccountFormValues(account),
+    name: `${account.name} (Copy)`,
+    isActive: true
+  };
+}
+
 function getAccountTypeLabel(type: AccountType) {
   return accountTypeOptions.find((option) => option.value === type)?.label ?? "Other";
 }
 
 type AccountDialogProps = {
   open: boolean;
-  initialValue: AccountDto | null;
+  initialValue: AccountFormValues | null;
+  isEditing: boolean;
+  openingBalanceLocked: boolean;
   isSubmitting: boolean;
   error: string | null;
   onClose: () => void;
@@ -84,6 +123,8 @@ type AccountDialogProps = {
 function AccountDialog({
   open,
   initialValue,
+  isEditing,
+  openingBalanceLocked,
   isSubmitting,
   error,
   onClose,
@@ -96,34 +137,16 @@ function AccountDialog({
     formState: { isDirty }
   } = useForm<AccountFormValues>({
     resolver: zodResolver(accountSchema),
-    defaultValues: {
-      name: "",
-      type: AccountType.Cash,
-      openingBalance: 0,
-      currency: "PHP",
-      color: "#6366F1",
-      icon: "account_balance_wallet",
-      includeInNetWorth: true,
-      isActive: true
-    }
+    defaultValues: defaultAccountFormValues
   });
 
   useEffect(() => {
-    reset({
-      name: initialValue?.name ?? "",
-      type: initialValue?.type ?? AccountType.Cash,
-      openingBalance: initialValue?.openingBalance ?? 0,
-      currency: initialValue?.currency ?? "PHP",
-      color: initialValue?.color || "#6366F1",
-      icon: initialValue?.icon || "account_balance_wallet",
-      includeInNetWorth: initialValue?.includeInNetWorth ?? true,
-      isActive: initialValue?.isActive ?? true
-    });
+    reset(initialValue ?? defaultAccountFormValues);
   }, [initialValue, open, reset]);
 
   return (
     <Dialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{initialValue ? "Edit Account" : "New Account"}</DialogTitle>
+      <DialogTitle>{isEditing ? "Edit Account" : "New Account"}</DialogTitle>
       <DialogContent>
         <Stack
           component="form"
@@ -179,25 +202,29 @@ function AccountDialog({
               )}
             />
           </Stack>
-          <Controller
-            name="openingBalance"
-            control={control}
-            render={({ field, fieldState }) => (
-              <TextField
-                {...field}
+          <Tooltip
+            title={
+              openingBalanceLocked
+                ? "Opening balance can't be changed once transactions exist for this account."
+                : ""
+            }
+          >
+            <Box>
+              <MonetaryField
+                name="openingBalance"
+                control={control}
                 label="Opening Balance"
-                type="number"
-                inputProps={{ step: 0.01 }}
-                disabled={Boolean(initialValue)}
-                error={Boolean(fieldState.error)}
+                allowNegative
+                disabled={openingBalanceLocked}
                 helperText={
-                  fieldState.error?.message ??
-                  (initialValue ? "Opening balance is fixed after creation." : undefined)
+                  openingBalanceLocked
+                    ? "Opening balance can't be changed once transactions exist for this account."
+                    : undefined
                 }
                 fullWidth
               />
-            )}
-          />
+            </Box>
+          </Tooltip>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
             <Controller
               name="color"
@@ -241,7 +268,7 @@ function AccountDialog({
               />
             )}
           />
-          {initialValue && (
+          {isEditing && (
             <Controller
               name="isActive"
               control={control}
@@ -263,7 +290,7 @@ function AccountDialog({
           type="submit"
           form="account-form"
           variant="contained"
-          disabled={isSubmitting || (Boolean(initialValue) && !isDirty)}
+          disabled={isSubmitting || (isEditing && !isDirty)}
         >
           {isSubmitting ? "Saving" : "Save"}
         </Button>
@@ -356,6 +383,7 @@ export function AccountsPage() {
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<AccountDto | null>(null);
+  const [dialogInitialValue, setDialogInitialValue] = useState<AccountFormValues | null>(null);
   const [deletingAccount, setDeletingAccount] = useState<AccountDto | null>(null);
   const [detailsAccountId, setDetailsAccountId] = useState<number | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -372,6 +400,14 @@ export function AccountsPage() {
   const summaryQuery = useQuery({
     queryKey: ["accounts", "summary"],
     queryFn: accountService.getSummary
+  });
+  const categoriesQuery = useQuery({
+    queryKey: ["categories"],
+    queryFn: categoryService.getCategories
+  });
+  const transactionsQuery = useQuery({
+    queryKey: ["transactions"],
+    queryFn: transactionService.getTransactions
   });
   const detailsQuery = useQuery({
     queryKey: ["accounts", detailsAccountId],
@@ -420,10 +456,14 @@ export function AccountsPage() {
 
   const saveMutation = useMutation({
     mutationFn: (values: AccountFormValues) => {
+      console.log("Editing account:", editingAccount);
       if (editingAccount) {
+        console.log("Updating account:", editingAccount.id, values);
+        console.log("Account Service:", accountService);
         return accountService.updateAccount(editingAccount.id, {
           name: values.name,
           type: values.type as AccountType,
+          openingBalance: values.openingBalance,
           currency: values.currency,
           color: values.color,
           icon: values.icon,
@@ -447,6 +487,7 @@ export function AccountsPage() {
       await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       setDialogOpen(false);
       setEditingAccount(null);
+      setDialogInitialValue(null);
       setFormError(null);
     },
     onError: (error) => setFormError(getApiErrorMessage(error))
@@ -477,25 +518,47 @@ export function AccountsPage() {
 
   const openCreate = () => {
     setEditingAccount(null);
+    setDialogInitialValue(null);
     setFormError(null);
     setDialogOpen(true);
   };
 
   const openEdit = (account: AccountDto) => {
+    console.log("Editing account:", account);
     setEditingAccount(account);
+    setDialogInitialValue(toAccountFormValues(account));
     setFormError(null);
     setDialogOpen(true);
   };
 
-  if (accountsQuery.isLoading || summaryQuery.isLoading) {
+  const openDuplicate = (account: AccountDto) => {
+    setEditingAccount(null);
+    setDialogInitialValue(toDuplicateFormValues(account));
+    setFormError(null);
+    setDialogOpen(true);
+  };
+
+  if (
+    accountsQuery.isLoading ||
+    summaryQuery.isLoading ||
+    categoriesQuery.isLoading ||
+    transactionsQuery.isLoading
+  ) {
     return <LoadingState label="Loading accounts" />;
   }
 
-  if (accountsQuery.error || summaryQuery.error) {
-    return <ErrorState error={accountsQuery.error || summaryQuery.error} />;
+  if (accountsQuery.error || summaryQuery.error || categoriesQuery.error || transactionsQuery.error) {
+    return (
+      <ErrorState
+        error={accountsQuery.error || summaryQuery.error || categoriesQuery.error || transactionsQuery.error}
+      />
+    );
   }
 
   const summary = summaryQuery.data;
+  const activeAccountCount = (accountsQuery.data ?? []).filter((account) => account.isActive).length;
+  const categoryCount = categoriesQuery.data?.length ?? 0;
+  const transactionCount = transactionsQuery.data?.length ?? 0;
 
   return (
     <>
@@ -508,6 +571,15 @@ export function AccountsPage() {
           </Button>
         }
       />
+
+      {(activeAccountCount === 0 || categoryCount === 0 || transactionCount === 0) && (
+        <SetupJourney
+          accountCount={activeAccountCount}
+          categoryCount={categoryCount}
+          transactionCount={transactionCount}
+          compact
+        />
+      )}
 
       <Box
         sx={{
@@ -629,6 +701,14 @@ export function AccountsPage() {
                             <InfoOutlinedIcon fontSize="small" />
                           </IconButton>
                         </Tooltip>
+                        <Tooltip title="Duplicate account">
+                          <IconButton
+                            aria-label={`Duplicate ${account.name}`}
+                            onClick={() => openDuplicate(account)}
+                          >
+                            <ContentCopyIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
                         <Tooltip title="Edit account">
                           <IconButton aria-label={`Edit ${account.name}`} onClick={() => openEdit(account)}>
                             <EditIcon fontSize="small" />
@@ -667,12 +747,15 @@ export function AccountsPage() {
 
       <AccountDialog
         open={dialogOpen}
-        initialValue={editingAccount}
+        initialValue={dialogInitialValue}
+        isEditing={Boolean(editingAccount)}
+        openingBalanceLocked={(editingAccount?.transactionCount ?? 0) > 0}
         isSubmitting={saveMutation.isPending}
         error={formError}
         onClose={() => {
           setDialogOpen(false);
           setEditingAccount(null);
+          setDialogInitialValue(null);
         }}
         onSubmit={(values) => saveMutation.mutate(values)}
       />

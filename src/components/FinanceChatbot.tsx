@@ -24,7 +24,7 @@ type ChatMessage = {
   routeLabel?: string;
 };
 
-const quickPrompts = ["Add an expense", "Open reports", "Change currency", "Upload profile photo"];
+const quickPrompts = ["Add an expense", "Open reports", "Install the app", "Change currency", "Upload profile photo"];
 
 function getAssistantReply(message: string): Omit<ChatMessage, "id" | "role"> {
   const value = message.toLowerCase();
@@ -42,6 +42,14 @@ function getAssistantReply(message: string): Omit<ChatMessage, "id" | "role"> {
       text: "Reports lets you customize visible charts, switch chart types, and export the current report to CSV, Excel, or PDF.",
       route: "/reports",
       routeLabel: "Open reports"
+    };
+  }
+
+  if (value.includes("install") || value.includes("home screen") || value.includes("mobile app")) {
+    return {
+      text: "Open Settings and choose Install app. Android browsers can show a native prompt; on iPhone or iPad, Safari will guide you through Add to Home Screen.",
+      route: "/settings",
+      routeLabel: "Install settings"
     };
   }
 
@@ -131,7 +139,7 @@ export function FinanceChatbot() {
         sx={{
           position: "fixed",
           right: { xs: 16, sm: 24 },
-          bottom: { xs: 88, md: 24 },
+          bottom: { xs: "calc(92px + env(safe-area-inset-bottom))", md: 24 },
           zIndex: (currentTheme) => currentTheme.zIndex.speedDial,
           width: 54,
           height: 54,
