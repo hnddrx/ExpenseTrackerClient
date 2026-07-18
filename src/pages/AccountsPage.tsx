@@ -456,7 +456,10 @@ export function AccountsPage() {
 
   const saveMutation = useMutation({
     mutationFn: (values: AccountFormValues) => {
+      console.log("Editing account:", editingAccount);
       if (editingAccount) {
+        console.log("Updating account:", editingAccount.id, values);
+        console.log("Account Service:", accountService);
         return accountService.updateAccount(editingAccount.id, {
           name: values.name,
           type: values.type as AccountType,
@@ -521,6 +524,7 @@ export function AccountsPage() {
   };
 
   const openEdit = (account: AccountDto) => {
+    console.log("Editing account:", account);
     setEditingAccount(account);
     setDialogInitialValue(toAccountFormValues(account));
     setFormError(null);

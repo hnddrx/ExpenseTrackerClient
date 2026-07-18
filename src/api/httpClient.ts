@@ -1,7 +1,7 @@
 import axios from "axios";
 import { clearStoredToken, getStoredToken } from "../utils/storage";
 
-export const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "/api";
+export const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 
 export const httpClient = axios.create({
   baseURL: apiBaseUrl,
