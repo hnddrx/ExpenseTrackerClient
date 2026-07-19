@@ -20,10 +20,11 @@ import { getApiErrorMessage } from "../utils/formatters";
 
 const passwordSchema = z
   .string()
-  .min(6, "Password must be at least 6 characters.")
+  .min(10, "Password must be at least 10 characters.")
   .regex(/[a-z]/, "Password must contain a lowercase letter.")
   .regex(/[A-Z]/, "Password must contain an uppercase letter.")
-  .regex(/[0-9]/, "Password must contain a number.");
+  .regex(/[0-9]/, "Password must contain a number.")
+  .regex(/[^A-Za-z0-9]/, "Password must contain a symbol.");
 
 const registerSchema = z
   .object({
@@ -200,6 +201,13 @@ export function RegisterPage() {
         Already registered?{" "}
         <Link component={RouterLink} to="/login" fontWeight={800}>
           Login
+        </Link>
+      </Typography>
+
+      <Typography variant="body2" color="text.secondary">
+        Prefer passwordless registration?{" "}
+        <Link component={RouterLink} to="/mobile-auth" fontWeight={800}>
+          Use a mobile number
         </Link>
       </Typography>
     </Stack>

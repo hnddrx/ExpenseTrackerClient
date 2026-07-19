@@ -14,6 +14,7 @@ import TrendingDownRoundedIcon from "@mui/icons-material/TrendingDownRounded";
 import TrendingUpRoundedIcon from "@mui/icons-material/TrendingUpRounded";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import ButtonBase from "@mui/material/ButtonBase";
 import Card from "@mui/material/Card";
 import CardContent from "@mui/material/CardContent";
 import Chip from "@mui/material/Chip";
@@ -27,7 +28,7 @@ import useMediaQuery from "@mui/material/useMediaQuery";
 import { alpha, useTheme } from "@mui/material/styles";
 import { useQuery } from "@tanstack/react-query";
 import dayjs from "dayjs";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Area,
@@ -81,6 +82,7 @@ export function DashboardPage() {
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const { user } = useAuth();
   const { displayName, showFinanceAssistant, dashboardWidgets } = usePreferences();
+  const [hiddenCategories, setHiddenCategories] = useState<Set<string>>(() => new Set());
   const summaryQuery = useQuery({
     queryKey: ["dashboard", "summary"],
     queryFn: dashboardService.getSummary
@@ -159,6 +161,20 @@ export function DashboardPage() {
     if (dashboardWidgets.goalProgress) void goalSummaryQuery.refetch();
   };
 
+  const toggleCategoryVisibility = (category: string) => {
+    setHiddenCategories((current) => {
+      const next = new Set(current);
+
+      if (next.has(category)) {
+        next.delete(category);
+      } else {
+        next.add(category);
+      }
+
+      return next;
+    });
+  };
+
   if (isLoading) {
     return <LoadingState label="Loading your financial overview" />;
   }
@@ -174,6 +190,8 @@ export function DashboardPage() {
     ...item,
     fill: chartColors[index % chartColors.length]
   }));
+  const visibleBreakdown = breakdown.filter((item) => !hiddenCategories.has(item.category));
+  const visibleExpenseTotal = visibleBreakdown.reduce((sum, item) => sum + item.amount, 0);
   const totalTracked = (summary?.totalIncome ?? 0) + (summary?.totalExpense ?? 0);
   const averageTransaction =
     (summary?.transactionCount ?? 0) > 0
@@ -673,11 +691,14 @@ export function DashboardPage() {
             <EmptyState title="No category spending yet" />
           ) : (
             <Stack spacing={1}>
+              <Typography variant="caption" color="text.secondary">
+                Select a category below to hide or show it in the chart.
+              </Typography>
               <Box sx={{ height: 230, position: "relative" }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
-                      data={breakdown}
+                      data={visibleBreakdown}
                       dataKey="amount"
                       nameKey="category"
                       innerRadius={66}
@@ -685,7 +706,7 @@ export function DashboardPage() {
                       paddingAngle={4}
                       cornerRadius={7}
                     >
-                      {breakdown.map((entry) => (
+                      {visibleBreakdown.map((entry) => (
                         <Cell key={entry.category} fill={entry.fill} stroke="transparent" />
                       ))}
                     </Pie>
@@ -697,27 +718,65 @@ export function DashboardPage() {
                   sx={{ position: "absolute", inset: 0, justifyContent: "center", pointerEvents: "none" }}
                 >
                   <Typography variant="caption" color="text.secondary">
-                    Expenses
+                    Visible expenses
                   </Typography>
                   <Typography variant="h6" fontWeight={850}>
-                    {formatCurrency(summary?.totalExpense ?? 0)}
+                    {formatCurrency(visibleExpenseTotal)}
                   </Typography>
                 </Stack>
               </Box>
-              <Stack spacing={1.25}>
-                {breakdown.slice(0, 5).map((item) => (
-                  <Stack key={item.category} direction="row" justifyContent="space-between" alignItems="center" gap={2}>
-                    <Stack direction="row" spacing={1} alignItems="center" minWidth={0}>
-                      <Box sx={{ width: 9, height: 9, borderRadius: "50%", bgcolor: item.fill, flexShrink: 0 }} />
-                      <Typography variant="body2" fontWeight={720} noWrap>
-                        {item.category}
-                      </Typography>
-                    </Stack>
-                    <Typography variant="body2" fontWeight={850}>
-                      {formatCurrency(item.amount)}
-                    </Typography>
-                  </Stack>
-                ))}
+              <Stack spacing={0.5} sx={{ maxHeight: 220, overflowY: "auto", pr: 0.5 }}>
+                {breakdown.map((item) => {
+                  const isHidden = hiddenCategories.has(item.category);
+
+                  return (
+                    <Tooltip
+                      key={item.category}
+                      title={isHidden ? "Show in chart" : "Hide from chart"}
+                      placement="left"
+                    >
+                      <ButtonBase
+                        aria-label={`${isHidden ? "Show" : "Hide"} ${item.category} in spending chart`}
+                        aria-pressed={!isHidden}
+                        onClick={() => toggleCategoryVisibility(item.category)}
+                        sx={{
+                          width: "100%",
+                          justifyContent: "space-between",
+                          gap: 2,
+                          px: 0.75,
+                          py: 0.6,
+                          borderRadius: 1.5,
+                          opacity: isHidden ? 0.42 : 1,
+                          transition: "opacity 160ms ease, background-color 160ms ease",
+                          "&:hover": { bgcolor: "action.hover" }
+                        }}
+                      >
+                        <Stack direction="row" spacing={1} alignItems="center" minWidth={0}>
+                          <Box
+                            sx={{
+                              width: 9,
+                              height: 9,
+                              borderRadius: "50%",
+                              bgcolor: item.fill,
+                              flexShrink: 0
+                            }}
+                          />
+                          <Typography
+                            variant="body2"
+                            fontWeight={720}
+                            noWrap
+                            sx={{ textDecoration: isHidden ? "line-through" : "none" }}
+                          >
+                            {item.category}
+                          </Typography>
+                        </Stack>
+                        <Typography variant="body2" fontWeight={850}>
+                          {formatCurrency(item.amount)}
+                        </Typography>
+                      </ButtonBase>
+                    </Tooltip>
+                  );
+                })}
               </Stack>
             </Stack>
           )}

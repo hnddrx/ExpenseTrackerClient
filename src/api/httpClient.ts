@@ -1,20 +1,87 @@
-import axios from "axios";
-import { clearStoredToken, getStoredToken } from "../utils/storage";
+import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
+import type { AuthResponseDto } from "../types/auth";
 
-export const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
+const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
+
+export const apiBaseUrl = configuredBaseUrl.replace(/\/$/, "");
+
+const webClientHeaders = {
+  "Content-Type": "application/json",
+  "X-ExpenseTracker-Client": "Web"
+};
+
+let accessToken: string | null = null;
+let refreshRequest: Promise<AuthResponseDto | null> | null = null;
+
+type RetryableRequestConfig = InternalAxiosRequestConfig & {
+  _expenseTrackerRetry?: boolean;
+};
+
+function notifyAuthenticationChanged(token: string | null) {
+  window.dispatchEvent(
+    new CustomEvent("expense-tracker:authentication-changed", {
+      detail: { token }
+    })
+  );
+}
+
+export function setAccessToken(token: string | null) {
+  accessToken = token;
+  notifyAuthenticationChanged(token);
+}
+
+export function getAccessToken() {
+  return accessToken;
+}
+
+const sessionClient = axios.create({
+  baseURL: apiBaseUrl,
+  withCredentials: true,
+  headers: webClientHeaders
+});
+
+export async function restoreWebSession() {
+  if (!refreshRequest) {
+    refreshRequest = sessionClient
+      .post<AuthResponseDto>("/Auth/web/refresh")
+      .then(({ data }) => {
+        if (!data.success || !data.token) {
+          setAccessToken(null);
+          return null;
+        }
+
+        setAccessToken(data.token);
+        return data;
+      })
+      .catch(() => {
+        setAccessToken(null);
+        return null;
+      })
+      .finally(() => {
+        refreshRequest = null;
+      });
+  }
+
+  return refreshRequest;
+}
+
+export async function closeWebSession() {
+  try {
+    await sessionClient.post("/Auth/web/logout");
+  } finally {
+    setAccessToken(null);
+  }
+}
 
 export const httpClient = axios.create({
   baseURL: apiBaseUrl,
-  headers: {
-    "Content-Type": "application/json"
-  }
+  withCredentials: true,
+  headers: webClientHeaders
 });
 
 httpClient.interceptors.request.use((config) => {
-  const token = getStoredToken();
-
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+  if (accessToken) {
+    config.headers.Authorization = `Bearer ${accessToken}`;
   }
 
   return config;
@@ -22,10 +89,28 @@ httpClient.interceptors.request.use((config) => {
 
 httpClient.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      clearStoredToken();
-      window.dispatchEvent(new CustomEvent("expense-tracker:unauthorized"));
+  async (error: AxiosError) => {
+    const request = error.config as RetryableRequestConfig | undefined;
+    const requestUrl = request?.url?.toLowerCase() ?? "";
+    const isAuthenticationRequest = requestUrl.includes("/auth/");
+
+    if (
+      error.response?.status === 401 &&
+      request &&
+      !request._expenseTrackerRetry &&
+      !isAuthenticationRequest
+    ) {
+      request._expenseTrackerRetry = true;
+      const response = await restoreWebSession();
+
+      if (response?.token) {
+        request.headers.Authorization = `Bearer ${response.token}`;
+        return httpClient(request);
+      }
+    }
+
+    if (error.response?.status === 401 && !isAuthenticationRequest) {
+      setAccessToken(null);
     }
 
     return Promise.reject(error);

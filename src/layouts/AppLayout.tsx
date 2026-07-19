@@ -97,10 +97,13 @@ export function AppLayout() {
     setMobileOpen(false);
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     setProfileAnchor(null);
-    logout();
-    navigate("/login", { replace: true });
+    try {
+      await logout();
+    } finally {
+      navigate("/login", { replace: true });
+    }
   };
 
   const openProfileMenu = (event: MouseEvent<HTMLElement>) => {

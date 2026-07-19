@@ -38,9 +38,12 @@ export function ProfilePage() {
 
   useEffect(() => setNameDraft(displayName ?? ""), [displayName]);
 
-  const handleLogout = () => {
-    logout();
-    navigate("/login", { replace: true });
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } finally {
+      navigate("/login", { replace: true });
+    }
   };
 
   const handleSaveName = () => {

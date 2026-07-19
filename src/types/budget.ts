@@ -61,3 +61,50 @@ export type BudgetVsActualDto = {
   status: string;
   transactionCount: number;
 };
+
+export type BudgetForecastCategoryDto = {
+  categoryId: number;
+  category: string;
+  color: string;
+  icon: string;
+  budgetId: number | null;
+  hasBudget: boolean;
+  budgetSource: string;
+  plannedBudget: number;
+  historicalAverageExpense: number;
+  recurringCommittedExpense: number;
+  forecastExpense: number;
+  recommendedBudget: number;
+  projectedRemaining: number;
+  utilizationPercent: number | null;
+  riskLevel: string;
+};
+
+export type BudgetForecastMonthDto = {
+  year: number;
+  month: number;
+  monthName: string;
+  forecastIncome: number;
+  forecastExpense: number;
+  plannedBudget: number;
+  recommendedBudget: number;
+  projectedBudgetRemaining: number;
+  projectedNetCashFlow: number;
+  budgetUtilizationPercent: number | null;
+  riskLevel: string;
+  categories: BudgetForecastCategoryDto[];
+};
+
+export type BudgetForecastDto = {
+  generatedAtUtc: string;
+  forecastStart: string;
+  forecastMonths: number;
+  historyStart: string;
+  historyEndExclusive: string;
+  historyMonths: number;
+  historicalMonthsWithData: number;
+  safetyBufferPercent: number;
+  methodology: string;
+  warnings: string[];
+  months: BudgetForecastMonthDto[];
+};

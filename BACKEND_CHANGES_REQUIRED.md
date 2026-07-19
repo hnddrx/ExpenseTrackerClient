@@ -1,4 +1,4 @@
-# Backend Changes Required
+# Remaining Backend Changes
 
 ## 1. Budget funding-account comparison
 
@@ -19,7 +19,7 @@ A backend user-preference endpoint would only be needed later if this account se
 
 ## 2. Account opening balance updates
 
-`UpdateAccountDto` includes `openingBalance` so accounts with zero transactions can update it.
+`UpdateAccountDto` already includes `openingBalance`, so the client and API contract now match. The remaining requirement is server-side enforcement of the rule below.
 
 Required server rule:
 

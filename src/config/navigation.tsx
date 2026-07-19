@@ -1,14 +1,18 @@
 import AccountBalanceWalletRoundedIcon from "@mui/icons-material/AccountBalanceWalletRounded";
 import AssessmentRoundedIcon from "@mui/icons-material/AssessmentRounded";
+import CalendarMonthRoundedIcon from "@mui/icons-material/CalendarMonthRounded";
 import CategoryRoundedIcon from "@mui/icons-material/CategoryRounded";
 import DashboardRoundedIcon from "@mui/icons-material/DashboardRounded";
 import FlagRoundedIcon from "@mui/icons-material/FlagRounded";
+import HistoryRoundedIcon from "@mui/icons-material/HistoryRounded";
+import NotificationsRoundedIcon from "@mui/icons-material/NotificationsRounded";
 import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
 import ReceiptLongRoundedIcon from "@mui/icons-material/ReceiptLongRounded";
 import RepeatRoundedIcon from "@mui/icons-material/RepeatRounded";
 import SavingsRoundedIcon from "@mui/icons-material/SavingsRounded";
 import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
 import SwapHorizRoundedIcon from "@mui/icons-material/SwapHorizRounded";
+import TimelineRoundedIcon from "@mui/icons-material/TimelineRounded";
 import type { ReactElement } from "react";
 
 export type NavigationItem = {
@@ -29,18 +33,11 @@ export const navigationItems: NavigationItem[] = [
     keywords: ["home", "summary", "overview"]
   },
   {
-    label: "Accounts",
-    path: "/accounts",
-    icon: <AccountBalanceWalletRoundedIcon />,
-    group: "Money",
-    keywords: ["wallet", "bank", "cash", "card"]
-  },
-  {
-    label: "Categories",
-    path: "/categories",
-    icon: <CategoryRoundedIcon />,
-    group: "Money",
-    keywords: ["labels", "groups", "income category", "expense category"]
+    label: "Notifications",
+    path: "/notifications",
+    icon: <NotificationsRoundedIcon />,
+    group: "Overview",
+    keywords: ["alerts", "warnings", "reminders"]
   },
   {
     label: "Transactions",
@@ -49,6 +46,13 @@ export const navigationItems: NavigationItem[] = [
     icon: <ReceiptLongRoundedIcon />,
     group: "Money",
     keywords: ["expenses", "income", "activity"]
+  },
+  {
+    label: "Accounts",
+    path: "/accounts",
+    icon: <AccountBalanceWalletRoundedIcon />,
+    group: "Money",
+    keywords: ["wallet", "bank", "cash", "card"]
   },
   {
     label: "Transfers",
@@ -73,6 +77,14 @@ export const navigationItems: NavigationItem[] = [
     keywords: ["savings", "targets", "milestones"]
   },
   {
+    label: "Budget Forecast",
+    shortLabel: "Forecast",
+    path: "/budget-forecast",
+    icon: <TimelineRoundedIcon />,
+    group: "Planning",
+    keywords: ["future", "projection", "risk", "cash flow"]
+  },
+  {
     label: "Recurring Transactions",
     shortLabel: "Recurring",
     path: "/recurring-transactions",
@@ -81,11 +93,34 @@ export const navigationItems: NavigationItem[] = [
     keywords: ["subscriptions", "scheduled", "repeat"]
   },
   {
+    label: "Categories",
+    path: "/categories",
+    icon: <CategoryRoundedIcon />,
+    group: "Planning",
+    keywords: ["labels", "groups"]
+  },
+  {
     label: "Reports",
     path: "/reports",
     icon: <AssessmentRoundedIcon />,
     group: "Insights",
     keywords: ["analytics", "charts", "trends"]
+  },
+  {
+    label: "Expense Calendar",
+    shortLabel: "Calendar",
+    path: "/expense-calendar",
+    icon: <CalendarMonthRoundedIcon />,
+    group: "Insights",
+    keywords: ["daily expenses", "dates", "transactions"]
+  },
+  {
+    label: "Audit Trail",
+    shortLabel: "Audit",
+    path: "/audit-trails",
+    icon: <HistoryRoundedIcon />,
+    group: "Insights",
+    keywords: ["activity", "history", "security", "logs"]
   },
   {
     label: "Profile",
@@ -104,7 +139,7 @@ export const navigationItems: NavigationItem[] = [
 ];
 
 export const mobilePrimaryItems = navigationItems.filter((item) =>
-  ["/dashboard", "/accounts", "/categories", "/expenses"].includes(item.path)
+  ["/dashboard", "/expenses", "/budgets", "/reports"].includes(item.path)
 );
 
 export function getNavigationItem(pathname: string) {

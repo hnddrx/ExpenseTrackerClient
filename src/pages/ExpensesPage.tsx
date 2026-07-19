@@ -74,6 +74,8 @@ const transactionSchema = z.object({
 
 type TransactionFormValues = z.infer<typeof transactionSchema>;
 
+type TransactionDialogMode = "create" | "view" | "edit";
+
 function toTransactionFormValues(
   transaction: TransactionDto,
   categories: CategoryDto[],
@@ -109,29 +111,33 @@ function toDuplicateFormValues(
 
 type TransactionDialogProps = {
   open: boolean;
+  mode: TransactionDialogMode;
   initialValue: CreateTransactionDto | null;
   originalTransaction: TransactionDto | null;
-  isEditing: boolean;
   categories: CategoryDto[];
   accounts: AccountDto[];
   isSubmitting: boolean;
   error: string | null;
   onClose: () => void;
+  onEdit: () => void;
   onSubmit: (values: CreateTransactionDto) => void;
 };
 
 function TransactionDialog({
   open,
+  mode,
   initialValue,
   originalTransaction,
-  isEditing,
   categories,
   accounts,
   isSubmitting,
   error,
   onClose,
+  onEdit,
   onSubmit
 }: TransactionDialogProps) {
+  const isReadOnly = mode === "view";
+  const isEditing = mode === "edit";
   const {
     control,
     handleSubmit,
@@ -203,6 +209,7 @@ function TransactionDialog({
   }, [accounts, isEditing, originalTransaction, selectedAccount]);
 
   const amountExceedsAccountBalance =
+    !isReadOnly &&
     selectedType === TransactionType.Expense &&
     Boolean(selectedAccount) &&
     enteredAmount > availableExpenseBalance + 0.005;
@@ -222,6 +229,10 @@ function TransactionDialog({
   }, [amountExceedsAccountBalance, open]);
 
   const submit = handleSubmit((values) => {
+    if (isReadOnly) {
+      return;
+    }
+
     if (
       values.type === TransactionType.Expense &&
       values.amount > availableExpenseBalance + 0.005
@@ -243,10 +254,21 @@ function TransactionDialog({
   return (
     <>
       <Dialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{isEditing ? "Edit Transaction" : "New Transaction"}</DialogTitle>
+      <DialogTitle>
+        {isReadOnly
+          ? "Transaction Details"
+          : isEditing
+            ? "Edit Transaction"
+            : "New Transaction"}
+      </DialogTitle>
       <DialogContent>
         <Stack component="form" id="transaction-form" spacing={2.25} sx={{ pt: 1 }} onSubmit={submit}>
           {error && <Alert severity="error">{error}</Alert>}
+          {isReadOnly && (
+            <Alert severity="info">
+              This transaction is view-only. Select Edit Transaction before making changes.
+            </Alert>
+          )}
           {categories.length === 0 && (
             <Alert severity="warning">Create a category before adding transactions.</Alert>
           )}
@@ -260,7 +282,12 @@ function TransactionDialog({
               render={({ field, fieldState }) => (
                 <FormControl fullWidth error={Boolean(fieldState.error)}>
                   <InputLabel id="transaction-type-label">Type</InputLabel>
-                  <Select {...field} labelId="transaction-type-label" label="Type">
+                  <Select
+                    {...field}
+                    labelId="transaction-type-label"
+                    label="Type"
+                    disabled={isReadOnly}
+                  >
                     {transactionTypeOptions.map((option) => (
                       <MenuItem key={option.value} value={option.value}>
                         {option.label}
@@ -282,6 +309,7 @@ function TransactionDialog({
                   InputLabelProps={{ shrink: true }}
                   error={Boolean(fieldState.error)}
                   helperText={fieldState.error?.message}
+                  disabled={isReadOnly}
                   fullWidth
                 />
               )}
@@ -298,7 +326,7 @@ function TransactionDialog({
                     {...field}
                     labelId="transaction-category-label"
                     label="Category"
-                    disabled={categories.length === 0}
+                    disabled={isReadOnly || categories.length === 0}
                   >
                     {categories.map((category) => (
                       <MenuItem key={category.id} value={category.id}>
@@ -320,7 +348,7 @@ function TransactionDialog({
                     {...field}
                     labelId="transaction-account-label"
                     label="Account"
-                    disabled={accounts.length === 0}
+                    disabled={isReadOnly || accounts.length === 0}
                   >
                     {accounts.map((account) => (
                       <MenuItem key={account.id} value={account.id} disabled={!account.isActive}>
@@ -339,10 +367,11 @@ function TransactionDialog({
               control={control}
               label="Amount"
               allowNegative={false}
+              disabled={isReadOnly}
               fullWidth
             />
           
-            {selectedType === TransactionType.Expense && selectedAccount && (
+            {!isReadOnly && selectedType === TransactionType.Expense && selectedAccount && (
               <FormHelperText
                 error={amountExceedsAccountBalance}
                 sx={{ mx: 1.75, mt: 0.75 }}
@@ -364,6 +393,7 @@ function TransactionDialog({
                 minRows={3}
                 error={Boolean(fieldState.error)}
                 helperText={fieldState.error?.message}
+                disabled={isReadOnly}
                 fullWidth
               />
             )}
@@ -371,23 +401,34 @@ function TransactionDialog({
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2.5 }}>
-        <Button onClick={onClose} disabled={isSubmitting}>
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          form="transaction-form"
-          variant="contained"
-          disabled={
-            isSubmitting ||
-            categories.length === 0 ||
-            accounts.length === 0 ||
-            amountExceedsAccountBalance ||
-            (isEditing && !isDirty)
-          }
-        >
-          {isSubmitting ? "Saving" : "Save"}
-        </Button>
+        {isReadOnly ? (
+          <>
+            <Button onClick={onClose}>Close</Button>
+            <Button variant="contained" startIcon={<EditIcon />} onClick={onEdit}>
+              Edit Transaction
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button onClick={onClose} disabled={isSubmitting}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="transaction-form"
+              variant="contained"
+              disabled={
+                isSubmitting ||
+                categories.length === 0 ||
+                accounts.length === 0 ||
+                amountExceedsAccountBalance ||
+                (isEditing && !isDirty)
+              }
+            >
+              {isSubmitting ? "Saving" : "Save"}
+            </Button>
+          </>
+        )}
       </DialogActions>
     </Dialog>
 
@@ -421,10 +462,12 @@ export function ExpensesPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogMode, setDialogMode] = useState<TransactionDialogMode>("create");
   const [editingTransaction, setEditingTransaction] = useState<TransactionDto | null>(null);
   const [dialogInitialValue, setDialogInitialValue] = useState<CreateTransactionDto | null>(null);
   const [deletingTransaction, setDeletingTransaction] = useState<TransactionDto | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [deepLinkError, setDeepLinkError] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<"all" | TransactionType>("all");
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState("date");
@@ -512,6 +555,7 @@ export function ExpensesPage() {
     onSuccess: async () => {
       await invalidateTransactionSurfaces();
       setDialogOpen(false);
+      setDialogMode("create");
       setEditingTransaction(null);
       setDialogInitialValue(null);
       setFormError(null);
@@ -539,6 +583,7 @@ export function ExpensesPage() {
     }
 
     setEditingTransaction(null);
+    setDialogMode("create");
     setDialogInitialValue(null);
     setFormError(null);
     setDialogOpen(true);
@@ -546,6 +591,7 @@ export function ExpensesPage() {
 
   const openEdit = (transaction: TransactionDto) => {
     setEditingTransaction(transaction);
+    setDialogMode("edit");
     setDialogInitialValue(
       toTransactionFormValues(
         transaction,
@@ -559,6 +605,7 @@ export function ExpensesPage() {
 
   const openDuplicate = (transaction: TransactionDto) => {
     setEditingTransaction(null);
+    setDialogMode("create");
     setDialogInitialValue(
       toDuplicateFormValues(
         transaction,
@@ -592,6 +639,7 @@ export function ExpensesPage() {
     }
 
     setEditingTransaction(null);
+    setDialogMode("create");
     setDialogInitialValue(null);
     setFormError(null);
     setDialogOpen(true);
@@ -603,6 +651,47 @@ export function ExpensesPage() {
     navigate,
     searchParams,
     setSearchParams
+  ]);
+
+  useEffect(() => {
+    const value = searchParams.get("transactionId");
+
+    if (
+      !value ||
+      !transactionsQuery.data ||
+      !categoriesQuery.data ||
+      !accountsQuery.data
+    ) {
+      return;
+    }
+
+    const transactionId = Number(value);
+    const transaction = transactionsQuery.data.find((item) => item.id === transactionId);
+
+    if (transaction) {
+      setEditingTransaction(transaction);
+      setDialogMode("view");
+      setDialogInitialValue(
+        toTransactionFormValues(
+          transaction,
+          categoriesQuery.data,
+          accountsQuery.data
+        )
+      );
+      setFormError(null);
+      setDialogOpen(true);
+      setDeepLinkError(null);
+    } else {
+      setDeepLinkError(`Transaction #${value} was not found or is no longer available.`);
+    }
+
+    setSearchParams({}, { replace: true });
+  }, [
+    accountsQuery.data,
+    categoriesQuery.data,
+    searchParams,
+    setSearchParams,
+    transactionsQuery.data
   ]);
 
   const handleSort = (key: string) => {
@@ -657,6 +746,14 @@ export function ExpensesPage() {
       {deleteMutation.error && (
         <Box sx={{ mb: 2 }}>
           <Alert severity="error">{getApiErrorMessage(deleteMutation.error)}</Alert>
+        </Box>
+      )}
+
+      {deepLinkError && (
+        <Box sx={{ mb: 2 }}>
+          <Alert severity="warning" onClose={() => setDeepLinkError(null)}>
+            {deepLinkError}
+          </Alert>
         </Box>
       )}
 
@@ -844,17 +941,22 @@ export function ExpensesPage() {
 
       <TransactionDialog
         open={dialogOpen}
+        mode={dialogMode}
         initialValue={dialogInitialValue}
         originalTransaction={editingTransaction}
-        isEditing={Boolean(editingTransaction)}
         categories={categoriesQuery.data ?? []}
         accounts={accountsQuery.data ?? []}
         isSubmitting={saveMutation.isPending}
         error={formError}
         onClose={() => {
           setDialogOpen(false);
+          setDialogMode("create");
           setEditingTransaction(null);
           setDialogInitialValue(null);
+        }}
+        onEdit={() => {
+          setDialogMode("edit");
+          setFormError(null);
         }}
         onSubmit={(values) => saveMutation.mutate(values)}
       />
