@@ -13,7 +13,7 @@ import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
 import Typography from "@mui/material/Typography";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../components/QueryState";
@@ -36,6 +36,14 @@ function priorityColor(priority: NotificationPriority) {
   return "default" as const;
 }
 
+function getSafeActionUrl(actionUrl: string | null) {
+  if (!actionUrl?.startsWith("/") || actionUrl.startsWith("//")) {
+    return null;
+  }
+
+  return actionUrl;
+}
+
 export function NotificationsPage() {
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -43,13 +51,27 @@ export function NotificationsPage() {
   const navigate = useNavigate();
 
   const notificationsQuery = useQuery({
-    queryKey: ["notifications", unreadOnly],
-    queryFn: () => notificationService.getAll(unreadOnly)
+    queryKey: ["notifications", "all"],
+    queryFn: () => notificationService.getAll(false),
+    refetchOnWindowFocus: true
   });
-  const summaryQuery = useQuery({
-    queryKey: ["notifications", "summary"],
-    queryFn: notificationService.getSummary
-  });
+
+  const notifications = useMemo(
+    () =>
+      [...(notificationsQuery.data ?? [])]
+        .filter((notification) => !unreadOnly || !notification.isRead)
+        .sort((a, b) => new Date(b.occurredAt).valueOf() - new Date(a.occurredAt).valueOf()),
+    [notificationsQuery.data, unreadOnly]
+  );
+  const summary = useMemo(() => {
+    const all = notificationsQuery.data ?? [];
+    return {
+      totalCount: all.length,
+      unreadCount: all.filter((item) => !item.isRead).length,
+      highPriorityUnreadCount: all.filter((item) => !item.isRead && item.priority >= 3).length,
+      criticalUnreadCount: all.filter((item) => !item.isRead && item.priority === 4).length
+    };
+  }, [notificationsQuery.data]);
 
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: ["notifications"] });
@@ -78,9 +100,21 @@ export function NotificationsPage() {
     }
   });
   const generateMutation = useMutation({
-    mutationFn: notificationService.generate,
-    onSuccess: async ({ generatedCount }) => {
-      setMessage(`${generatedCount} new notification(s) generated.`);
+    mutationFn: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["accounts"] }),
+        queryClient.invalidateQueries({ queryKey: ["budgets"] }),
+        queryClient.invalidateQueries({ queryKey: ["recurring-transactions"] }),
+        queryClient.invalidateQueries({ queryKey: ["financial-goals"] })
+      ]);
+      return notificationService.generate();
+    },
+    onSuccess: async ({ generatedCount, skippedCount }) => {
+      setMessage(
+        generatedCount > 0
+          ? `${generatedCount} current alert(s) added. ${skippedCount} unchanged alert(s) were skipped.`
+          : "Notifications are already aligned with the latest available module data."
+      );
       await refresh();
     }
   });
@@ -90,8 +124,9 @@ export function NotificationsPage() {
       await markReadMutation.mutateAsync(id);
     }
 
-    if (actionUrl?.startsWith("/")) {
-      navigate(actionUrl);
+    const safeActionUrl = getSafeActionUrl(actionUrl);
+    if (safeActionUrl) {
+      navigate(safeActionUrl);
     }
   };
 
@@ -106,7 +141,7 @@ export function NotificationsPage() {
     <Box>
       <PageHeader
         title="Notifications"
-        eyebrow="Budget, recurring payment, goal, and account alerts"
+        eyebrow="Current alerts generated from budgets, recurring payments, goals, and accounts"
         action={
           <Button
             variant="contained"
@@ -114,7 +149,7 @@ export function NotificationsPage() {
             onClick={() => generateMutation.mutate()}
             disabled={generateMutation.isPending}
           >
-            Check for alerts
+            {generateMutation.isPending ? "Syncing" : "Sync alerts"}
           </Button>
         }
       />
@@ -123,24 +158,24 @@ export function NotificationsPage() {
         {message && <Alert severity="success" onClose={() => setMessage(null)}>{message}</Alert>}
         {mutationError && <Alert severity="error">{getApiErrorMessage(mutationError)}</Alert>}
 
-        <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25}>
+        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
           <Chip
             icon={<NotificationsRoundedIcon />}
-            label={`${summaryQuery.data?.unreadCount ?? 0} unread`}
-            color={(summaryQuery.data?.unreadCount ?? 0) > 0 ? "primary" : "default"}
+            label={`${summary.unreadCount} unread`}
+            color={summary.unreadCount > 0 ? "primary" : "default"}
           />
-          <Chip label={`${summaryQuery.data?.highPriorityUnreadCount ?? 0} high priority`} />
+          <Chip label={`${summary.highPriorityUnreadCount} high priority`} />
           <Chip
-            label={`${summaryQuery.data?.criticalUnreadCount ?? 0} critical`}
-            color={(summaryQuery.data?.criticalUnreadCount ?? 0) > 0 ? "error" : "default"}
+            label={`${summary.criticalUnreadCount} critical`}
+            color={summary.criticalUnreadCount > 0 ? "error" : "default"}
           />
         </Stack>
 
         <SectionCard
           title="Notification inbox"
-          subtitle={`${summaryQuery.data?.totalCount ?? 0} total notifications`}
+          subtitle={`${summary.totalCount} total notifications · counts are derived from this exact inbox`}
           action={
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+            <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" justifyContent="flex-end">
               <FormControlLabel
                 control={
                   <Switch
@@ -149,12 +184,13 @@ export function NotificationsPage() {
                   />
                 }
                 label="Unread only"
+                sx={{ mr: 0 }}
               />
               <Button
                 size="small"
                 startIcon={<DoneAllRoundedIcon />}
                 onClick={() => markAllMutation.mutate()}
-                disabled={markAllMutation.isPending}
+                disabled={markAllMutation.isPending || summary.unreadCount === 0}
               >
                 Mark all read
               </Button>
@@ -163,7 +199,7 @@ export function NotificationsPage() {
                 color="error"
                 startIcon={<DeleteOutlineRoundedIcon />}
                 onClick={() => deleteReadMutation.mutate()}
-                disabled={deleteReadMutation.isPending}
+                disabled={deleteReadMutation.isPending || summary.totalCount === summary.unreadCount}
               >
                 Delete read
               </Button>
@@ -174,63 +210,70 @@ export function NotificationsPage() {
             <LoadingState label="Loading notifications" />
           ) : notificationsQuery.error ? (
             <ErrorState error={notificationsQuery.error} />
-          ) : notificationsQuery.data?.length ? (
+          ) : notifications.length ? (
             <Stack divider={<Divider flexItem />}>
-              {notificationsQuery.data.map((notification) => (
-                <Stack
-                  key={notification.id}
-                  direction={{ xs: "column", sm: "row" }}
-                  spacing={2}
-                  alignItems={{ xs: "stretch", sm: "flex-start" }}
-                  sx={{
-                    py: 2,
-                    px: 1.5,
-                    borderRadius: 2,
-                    bgcolor: notification.isRead ? "transparent" : "action.hover"
-                  }}
-                >
-                  <Box flex={1} minWidth={0}>
-                    <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                      <Typography fontWeight={notification.isRead ? 750 : 900}>
-                        {notification.title}
-                      </Typography>
-                      <Chip
-                        size="small"
-                        label={priorityLabels[notification.priority]}
-                        color={priorityColor(notification.priority)}
-                      />
-                      {!notification.isRead && <Chip size="small" label="New" color="primary" />}
-                    </Stack>
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
-                      {notification.message}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
-                      {formatDate(notification.occurredAt)}
-                    </Typography>
-                  </Box>
-                  <Stack direction="row" spacing={1}>
-                    {(!notification.isRead || notification.actionUrl) && (
-                      <Button
-                        size="small"
-                        onClick={() => openNotification(
-                          notification.id,
-                          notification.isRead,
-                          notification.actionUrl
+              {notifications.map((notification) => {
+                const safeActionUrl = getSafeActionUrl(notification.actionUrl);
+
+                return (
+                  <Stack
+                    key={notification.id}
+                    direction={{ xs: "column", sm: "row" }}
+                    spacing={2}
+                    alignItems={{ xs: "stretch", sm: "flex-start" }}
+                    sx={{
+                      py: 2,
+                      px: { xs: 0.5, sm: 1.5 },
+                      borderRadius: 2,
+                      bgcolor: notification.isRead ? "transparent" : "action.hover"
+                    }}
+                  >
+                    <Box flex={1} minWidth={0}>
+                      <Stack direction="row" spacing={0.75} alignItems="center" useFlexGap flexWrap="wrap">
+                        <Typography fontWeight={notification.isRead ? 750 : 900}>
+                          {notification.title}
+                        </Typography>
+                        <Chip
+                          size="small"
+                          label={priorityLabels[notification.priority]}
+                          color={priorityColor(notification.priority)}
+                        />
+                        {!notification.isRead && <Chip size="small" label="New" color="primary" />}
+                        {notification.referenceType && (
+                          <Chip size="small" variant="outlined" label={notification.referenceType} />
                         )}
+                      </Stack>
+                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75, lineHeight: 1.6 }}>
+                        {notification.message}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
+                        {formatDate(notification.occurredAt)}
+                      </Typography>
+                    </Box>
+                    <Stack direction="row" spacing={0.75} justifyContent={{ xs: "flex-end", sm: "flex-start" }}>
+                      {(!notification.isRead || safeActionUrl) && (
+                        <Button
+                          size="small"
+                          onClick={() => openNotification(
+                            notification.id,
+                            notification.isRead,
+                            safeActionUrl
+                          )}
+                        >
+                          {safeActionUrl ? "Open current data" : "Mark read"}
+                        </Button>
+                      )}
+                      <IconButton
+                        size="small"
+                        aria-label={`Delete ${notification.title}`}
+                        onClick={() => deleteMutation.mutate(notification.id)}
                       >
-                        {notification.actionUrl ? "Open" : "Mark read"}
-                      </Button>
-                    )}
-                    <IconButton
-                      size="small"
-                      aria-label={`Delete ${notification.title}`}
-                      onClick={() => deleteMutation.mutate(notification.id)}
-                    >
-                      <DeleteOutlineRoundedIcon fontSize="small" />
-                    </IconButton>
+                        <DeleteOutlineRoundedIcon fontSize="small" />
+                      </IconButton>
+                    </Stack>
                   </Stack>
-                </Stack>
-              ))}
+                );
+              })}
             </Stack>
           ) : (
             <EmptyState title={unreadOnly ? "No unread notifications." : "No notifications yet."} />

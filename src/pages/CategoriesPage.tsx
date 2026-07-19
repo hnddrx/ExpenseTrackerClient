@@ -5,7 +5,6 @@ import EditIcon from "@mui/icons-material/Edit";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
@@ -31,7 +30,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
 import { z } from "zod";
+import { CategoryIcon } from "../components/CategoryIcon";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ContextualDialog } from "../components/ContextualDialog";
 import { EmptyState, ErrorState, LoadingState } from "../components/QueryState";
 import { PageHeader } from "../components/PageHeader";
 import { SectionCard } from "../components/SectionCard";
@@ -113,7 +114,7 @@ function CategoryDialog({
   }, [initialValue, open, reset]);
 
   return (
-    <Dialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
+    <ContextualDialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
       <DialogTitle>{isEditing ? "Edit Category" : "New Category"}</DialogTitle>
       <DialogContent>
         <Stack
@@ -161,7 +162,12 @@ function CategoryDialog({
                   <Select {...field} labelId="category-icon-label" label="Icon">
                     {categoryIconOptions.map((icon) => (
                       <MenuItem key={icon} value={icon}>
-                        {icon}
+                        <Stack direction="row" spacing={1.25} alignItems="center">
+                          <CategoryIcon name={icon} fontSize="small" />
+                          <Typography variant="body2" sx={{ textTransform: "capitalize" }}>
+                            {icon}
+                          </Typography>
+                        </Stack>
                       </MenuItem>
                     ))}
                   </Select>
@@ -185,7 +191,7 @@ function CategoryDialog({
           {isSubmitting ? "Saving" : "Save"}
         </Button>
       </DialogActions>
-    </Dialog>
+    </ContextualDialog>
   );
 }
 
@@ -375,7 +381,7 @@ export function CategoriesPage() {
           />
         ) : (
           <>
-            <Box sx={{ overflowX: "auto" }}>
+            <Box className="responsive-table-shell" sx={{ overflowX: "auto" }}>
               <Table className="mobile-card-table">
                 <TableHead>
                   <TableRow>
@@ -394,10 +400,25 @@ export function CategoriesPage() {
                 <TableBody>
                   {pageRows.map((category) => (
                     <TableRow key={category.id} hover>
-                      <TableCell data-label="Name">
+                      <TableCell data-label="Name" data-mobile="primary">
                         <Typography fontWeight={800}>{category.name}</Typography>
                       </TableCell>
-                      <TableCell data-label="Icon">{category.icon}</TableCell>
+                      <TableCell data-label="Icon">
+                        <Box
+                          aria-label={`${category.name} icon`}
+                          sx={{
+                            width: 38,
+                            height: 38,
+                            display: "grid",
+                            placeItems: "center",
+                            borderRadius: 2,
+                            color: category.color,
+                            bgcolor: `${category.color}18`
+                          }}
+                        >
+                          <CategoryIcon name={category.icon} fontSize="small" />
+                        </Box>
+                      </TableCell>
                       <TableCell data-label="Color">
                         <Stack direction="row" spacing={1} alignItems="center">
                           <Box
@@ -413,7 +434,7 @@ export function CategoriesPage() {
                           <Typography variant="body2">{category.color}</Typography>
                         </Stack>
                       </TableCell>
-                      <TableCell data-label="Actions" align="right">
+                      <TableCell data-label="Actions" data-mobile="actions" align="right">
                         <Tooltip title="Duplicate category">
                           <IconButton
                             aria-label={`Duplicate ${category.name}`}

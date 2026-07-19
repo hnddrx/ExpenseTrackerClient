@@ -12,16 +12,22 @@ import SavingsRoundedIcon from "@mui/icons-material/SavingsRounded";
 import SwapHorizRoundedIcon from "@mui/icons-material/SwapHorizRounded";
 import TrendingDownRoundedIcon from "@mui/icons-material/TrendingDownRounded";
 import TrendingUpRoundedIcon from "@mui/icons-material/TrendingUpRounded";
+import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import ButtonBase from "@mui/material/ButtonBase";
 import Card from "@mui/material/Card";
 import CardContent from "@mui/material/CardContent";
 import Chip from "@mui/material/Chip";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogTitle from "@mui/material/DialogTitle";
 import Divider from "@mui/material/Divider";
+import FormControlLabel from "@mui/material/FormControlLabel";
 import IconButton from "@mui/material/IconButton";
 import LinearProgress from "@mui/material/LinearProgress";
 import Stack from "@mui/material/Stack";
+import Switch from "@mui/material/Switch";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import useMediaQuery from "@mui/material/useMediaQuery";
@@ -42,6 +48,7 @@ import {
   XAxis,
   YAxis
 } from "recharts";
+import { ContextualDialog } from "../components/ContextualDialog";
 import { ChibiFinanceAssistant } from "../components/ChibiFinanceAssistant";
 import { MetricCard } from "../components/MetricCard";
 import { PageHeader } from "../components/PageHeader";
@@ -50,6 +57,10 @@ import { SectionCard } from "../components/SectionCard";
 import { SetupJourney } from "../components/SetupJourney";
 import { useAuth } from "../hooks/useAuth";
 import { usePreferences } from "../hooks/usePreferences";
+import {
+  defaultDashboardWidgets,
+  type DashboardWidgetKey
+} from "../contexts/PreferencesContext";
 import { budgetService } from "../services/budgetService";
 import { accountService } from "../services/accountService";
 import { categoryService } from "../services/categoryService";
@@ -61,6 +72,23 @@ import { transactionService } from "../services/transactionService";
 import { TransactionType } from "../types/transaction";
 import { chartColors, currentYear } from "../utils/constants";
 import { formatCurrency, formatDate, formatPercent } from "../utils/formatters";
+
+const dashboardWidgetOptions: Array<{
+  key: DashboardWidgetKey;
+  label: string;
+  description: string;
+}> = [
+  { key: "balanceOverview", label: "Balance overview", description: "Main balance and savings summary." },
+  { key: "quickActions", label: "Quick actions", description: "Shortcuts for common tasks." },
+  { key: "metrics", label: "Income and expense metrics", description: "Three compact headline metrics." },
+  { key: "budgetPulse", label: "Budget pulse", description: "Current monthly budget utilization." },
+  { key: "upcomingPayments", label: "Upcoming payments", description: "Safe-to-spend estimate from recurring expenses." },
+  { key: "goalProgress", label: "Goal progress", description: "Savings goal momentum." },
+  { key: "cashFlow", label: "Cash flow chart", description: "Monthly income and expense trend." },
+  { key: "categoryBreakdown", label: "Category breakdown", description: "Spending distribution by category." },
+  { key: "recentActivity", label: "Recent activity", description: "Latest transactions." },
+  { key: "smartSnapshot", label: "Smart snapshot", description: "Additional financial observations." }
+];
 
 function getGreeting() {
   const hour = dayjs().hour();
@@ -81,8 +109,16 @@ export function DashboardPage() {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const { user } = useAuth();
-  const { displayName, showFinanceAssistant, dashboardWidgets } = usePreferences();
+  const {
+    displayName,
+    showFinanceAssistant,
+    setShowFinanceAssistant,
+    dashboardWidgets,
+    setDashboardWidget,
+    setDashboardWidgets
+  } = usePreferences();
   const [hiddenCategories, setHiddenCategories] = useState<Set<string>>(() => new Set());
+  const [customizeOpen, setCustomizeOpen] = useState(false);
   const summaryQuery = useQuery({
     queryKey: ["dashboard", "summary"],
     queryFn: dashboardService.getSummary
@@ -245,6 +281,22 @@ export function DashboardPage() {
             spacing={1}
             sx={{ width: { xs: "100%", sm: "auto" }, "& .MuiButton-root": { flex: { xs: 1, sm: "initial" } } }}
           >
+            <Button
+              variant="outlined"
+              startIcon={<TuneRoundedIcon />}
+              onClick={() => setCustomizeOpen(true)}
+              sx={{ display: { xs: "none", sm: "inline-flex" } }}
+            >
+              Customize
+            </Button>
+            <Tooltip title="Customize dashboard">
+              <IconButton
+                onClick={() => setCustomizeOpen(true)}
+                sx={{ display: { xs: "inline-flex", sm: "none" }, border: 1, borderColor: "divider" }}
+              >
+                <TuneRoundedIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
             <Tooltip title="Refresh dashboard">
               <IconButton onClick={refresh} sx={{ border: 1, borderColor: "divider" }}>
                 <RefreshRoundedIcon fontSize="small" />
@@ -283,14 +335,22 @@ export function DashboardPage() {
         />
       )}
 
-      <Box
-        sx={{
-          display: "grid",
-          gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1.45fr) minmax(320px, 0.55fr)" },
-          gap: 2
-        }}
-      >
-        <Card
+      {(dashboardWidgets.balanceOverview || dashboardWidgets.quickActions) && (
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: {
+              xs: "1fr",
+              lg:
+                dashboardWidgets.balanceOverview && dashboardWidgets.quickActions
+                  ? "minmax(0, 1.45fr) minmax(320px, 0.55fr)"
+                  : "1fr"
+            },
+            gap: 2
+          }}
+        >
+        {dashboardWidgets.balanceOverview && (
+          <Card
           elevation={0}
           sx={{
             color: "common.white",
@@ -392,9 +452,11 @@ export function DashboardPage() {
               </Stack>
             </Stack>
           </CardContent>
-        </Card>
+          </Card>
+        )}
 
-        <Card elevation={0}>
+        {dashboardWidgets.quickActions && (
+          <Card elevation={0}>
           <CardContent sx={{ p: 2.5, "&:last-child": { pb: 2.5 } }}>
             <Stack spacing={2.25}>
               <Stack direction="row" spacing={1} alignItems="center">
@@ -449,17 +511,20 @@ export function DashboardPage() {
               </Box>
             </Stack>
           </CardContent>
-        </Card>
-      </Box>
+          </Card>
+        )}
+        </Box>
+      )}
 
-      <Box
-        sx={{
-          display: "grid",
-          gridTemplateColumns: { xs: "1fr", sm: "repeat(3, minmax(0, 1fr))" },
-          gap: 2,
-          mt: 2
-        }}
-      >
+      {dashboardWidgets.metrics && (
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: { xs: "1fr", sm: "repeat(3, minmax(0, 1fr))" },
+            gap: 2,
+            mt: 2
+          }}
+        >
         <MetricCard
           title="Total income"
           value={formatCurrency(summary?.totalIncome ?? 0)}
@@ -481,7 +546,8 @@ export function DashboardPage() {
           tone="neutral"
           icon={<ReceiptLongRoundedIcon fontSize="small" />}
         />
-      </Box>
+        </Box>
+      )}
 
       {(dashboardWidgets.budgetPulse || dashboardWidgets.upcomingPayments || dashboardWidgets.goalProgress) && (
         <Box
@@ -604,15 +670,23 @@ export function DashboardPage() {
         </Box>
       )}
 
-      <Box
-        sx={{
-          display: "grid",
-          gridTemplateColumns: { xs: "1fr", xl: "minmax(0, 1.35fr) minmax(360px, 0.65fr)" },
-          gap: 2,
-          mt: 2
-        }}
-      >
-        <SectionCard
+      {(dashboardWidgets.cashFlow || dashboardWidgets.categoryBreakdown) && (
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: {
+              xs: "1fr",
+              xl:
+                dashboardWidgets.cashFlow && dashboardWidgets.categoryBreakdown
+                  ? "minmax(0, 1.35fr) minmax(360px, 0.65fr)"
+                  : "1fr"
+            },
+            gap: 2,
+            mt: 2
+          }}
+        >
+        {dashboardWidgets.cashFlow && (
+          <SectionCard
           title={`${currentYear} cash flow`}
           action={
             <Button size="small" endIcon={<ArrowForwardRoundedIcon />} onClick={() => navigate("/reports")}>
@@ -684,9 +758,11 @@ export function DashboardPage() {
               </ResponsiveContainer>
             </Box>
           )}
-        </SectionCard>
+          </SectionCard>
+        )}
 
-        <SectionCard title="Spending by category">
+        {dashboardWidgets.categoryBreakdown && (
+          <SectionCard title="Spending by category">
           {breakdown.length === 0 ? (
             <EmptyState title="No category spending yet" />
           ) : (
@@ -780,13 +856,22 @@ export function DashboardPage() {
               </Stack>
             </Stack>
           )}
-        </SectionCard>
-      </Box>
+          </SectionCard>
+        )}
+        </Box>
+      )}
 
-      <Box
-        sx={{
-          display: "grid",
-          gridTemplateColumns: { xs: "1fr", xl: dashboardWidgets.recentActivity ? "minmax(0, 1.1fr) minmax(340px, 0.9fr)" : "1fr" },
+      {(dashboardWidgets.recentActivity || dashboardWidgets.smartSnapshot) && (
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: {
+              xs: "1fr",
+              xl:
+                dashboardWidgets.recentActivity && dashboardWidgets.smartSnapshot
+                  ? "minmax(0, 1.1fr) minmax(340px, 0.9fr)"
+                  : "1fr"
+            },
           gap: 2,
           mt: 2
         }}
@@ -864,7 +949,8 @@ export function DashboardPage() {
           </SectionCard>
         )}
 
-        <SectionCard title="Smart snapshot">
+        {dashboardWidgets.smartSnapshot && (
+          <SectionCard title="Smart snapshot">
           <Stack spacing={2.25}>
             <Box
               sx={{
@@ -927,8 +1013,78 @@ export function DashboardPage() {
               </Stack>
             </Box>
           </Stack>
-        </SectionCard>
-      </Box>
+          </SectionCard>
+        )}
+        </Box>
+      )}
+
+      <ContextualDialog open={customizeOpen} onClose={() => setCustomizeOpen(false)} fullWidth maxWidth="sm">
+        <DialogTitle>Customize dashboard</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Keep only the information you use regularly. Changes are saved for your account on this browser.
+          </Typography>
+          <Stack spacing={0.75}>
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={showFinanceAssistant}
+                  onChange={(_, checked) => setShowFinanceAssistant(checked)}
+                />
+              }
+              label={
+                <Box>
+                  <Typography variant="body2" fontWeight={850}>Finance assistant</Typography>
+                  <Typography variant="caption" color="text.secondary">Friendly overview and shortcuts.</Typography>
+                </Box>
+              }
+              sx={{ alignItems: "flex-start", m: 0, py: 0.75 }}
+            />
+            <Divider />
+            {dashboardWidgetOptions.map((option) => (
+              <FormControlLabel
+                key={option.key}
+                control={
+                  <Switch
+                    checked={dashboardWidgets[option.key]}
+                    onChange={(_, checked) => setDashboardWidget(option.key, checked)}
+                  />
+                }
+                label={
+                  <Box>
+                    <Typography variant="body2" fontWeight={850}>{option.label}</Typography>
+                    <Typography variant="caption" color="text.secondary">{option.description}</Typography>
+                  </Box>
+                }
+                sx={{ alignItems: "flex-start", m: 0, py: 0.6 }}
+              />
+            ))}
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2.5, flexWrap: "wrap" }}>
+          <Button onClick={() => setDashboardWidgets(defaultDashboardWidgets)}>Focused preset</Button>
+          <Button
+            onClick={() =>
+              setDashboardWidgets({
+                balanceOverview: true,
+                quickActions: true,
+                metrics: true,
+                budgetPulse: true,
+                upcomingPayments: true,
+                goalProgress: true,
+                cashFlow: true,
+                categoryBreakdown: true,
+                recentActivity: true,
+                smartSnapshot: true
+              })
+            }
+          >
+            Show all
+          </Button>
+          <Box sx={{ flexGrow: 1 }} />
+          <Button variant="contained" onClick={() => setCustomizeOpen(false)}>Done</Button>
+        </DialogActions>
+      </ContextualDialog>
     </>
   );
 }

@@ -15,8 +15,8 @@ import type {
   RegisterUserDto
 } from "../types/auth";
 import { authService } from "../services/authService";
-import { getUserFromToken, isTokenExpired } from "../utils/jwt";
-import { setAccessToken } from "../api/httpClient";
+import { getUserFromToken } from "../utils/jwt";
+import { getAccessToken, setAccessToken } from "../api/httpClient";
 import { queryClient } from "../api/queryClient";
 import {
   clearActiveUserScope,
@@ -33,6 +33,7 @@ type AuthState = {
 type AuthContextValue = AuthState & {
   isAuthenticated: boolean;
   isAuthReady: boolean;
+  isSessionRefreshing: boolean;
   login: (payload: LoginUserDto) => Promise<AuthResponseDto>;
   register: (payload: RegisterUserDto) => Promise<AuthResponseDto>;
   googleSignIn: (idToken: string) => Promise<AuthResponseDto>;
@@ -47,14 +48,33 @@ type AuthContextValue = AuthState & {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+function stateFromToken(token: string | null): AuthState {
+  if (!token) {
+    return { token: null, user: null };
+  }
+
+  return { token, user: getUserFromToken(token) };
+}
+
 export function AuthProvider({ children }: PropsWithChildren) {
-  const [state, setState] = useState<AuthState>({ token: null, user: null });
+  const [state, setState] = useState<AuthState>(() => stateFromToken(getAccessToken()));
   const [isAuthReady, setIsAuthReady] = useState(false);
+  const [isSessionRefreshing, setIsSessionRefreshing] = useState(false);
 
   const clearSession = useCallback(() => {
     queryClient.clear();
     clearActiveUserScope();
     setState({ token: null, user: null });
+  }, []);
+
+  const refreshSession = useCallback(async (forceRefresh = true) => {
+    setIsSessionRefreshing(true);
+
+    try {
+      return await authService.restoreSession(forceRefresh);
+    } finally {
+      setIsSessionRefreshing(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -65,7 +85,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     const handleAuthenticationChanged = (event: Event) => {
       const token = (event as CustomEvent<{ token: string | null }>).detail.token;
 
-      if (!token || isTokenExpired(token)) {
+      if (!token) {
         clearSession();
         return;
       }
@@ -80,11 +100,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
       handleAuthenticationChanged
     );
 
-    void authService.restoreSession().finally(() => {
-      if (isMounted) {
-        setIsAuthReady(true);
-      }
-    });
+    void refreshSession(false)
+      .catch(() => {
+        // Preserve the last known session during temporary connectivity issues.
+        // A definitive refresh rejection dispatches a null token and clears it.
+      })
+      .finally(() => {
+        if (isMounted) {
+          setIsAuthReady(true);
+        }
+      });
 
     return () => {
       isMounted = false;
@@ -93,7 +118,45 @@ export function AuthProvider({ children }: PropsWithChildren) {
         handleAuthenticationChanged
       );
     };
-  }, [clearSession]);
+  }, [clearSession, refreshSession]);
+
+  useEffect(() => {
+    if (!state.token || !state.user?.expiresAt) {
+      return;
+    }
+
+    const refreshLeadTime = 90_000;
+    const delay = Math.max(state.user.expiresAt - Date.now() - refreshLeadTime, 5_000);
+    const timer = window.setTimeout(() => {
+      void refreshSession(true).catch(() => undefined);
+    }, delay);
+
+    const refreshWhenReturning = () => {
+      if (document.visibilityState !== "visible") {
+        return;
+      }
+
+      const expiresSoon = (state.user?.expiresAt ?? 0) - Date.now() <= 120_000;
+      if (expiresSoon) {
+        void refreshSession(true).catch(() => undefined);
+      }
+    };
+
+    const refreshWhenOnline = () => {
+      void refreshSession(true).catch(() => undefined);
+    };
+
+    document.addEventListener("visibilitychange", refreshWhenReturning);
+    window.addEventListener("focus", refreshWhenReturning);
+    window.addEventListener("online", refreshWhenOnline);
+
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refreshWhenReturning);
+      window.removeEventListener("focus", refreshWhenReturning);
+      window.removeEventListener("online", refreshWhenOnline);
+    };
+  }, [refreshSession, state.token, state.user?.expiresAt]);
 
   const acceptAuthentication = useCallback((response: AuthResponseDto) => {
     if (!response.success || !response.token) {
@@ -119,7 +182,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const login = useCallback(
     async (payload: LoginUserDto) => {
       const response = await authService.login(payload);
-
       return acceptAuthentication(response);
     },
     [acceptAuthentication]
@@ -128,7 +190,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const register = useCallback(
     async (payload: RegisterUserDto) => {
       const response = await authService.register(payload);
-
       return acceptAuthentication(response);
     },
     [acceptAuthentication]
@@ -158,15 +219,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
     [acceptAuthentication]
   );
 
-  const isAuthenticated = Boolean(
-    state.token && state.user && !isTokenExpired(state.token)
-  );
+  // Access-token expiry starts the refresh workflow; it is not itself a logout
+  // event. The session ends only when the refresh endpoint explicitly rejects it.
+  const isAuthenticated = Boolean(state.token && state.user);
 
   const value = useMemo<AuthContextValue>(
     () => ({
       ...state,
       isAuthenticated,
       isAuthReady,
+      isSessionRefreshing,
       login,
       register,
       googleSignIn,
@@ -178,6 +240,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       googleSignIn,
       isAuthReady,
       isAuthenticated,
+      isSessionRefreshing,
       login,
       logout,
       register,

@@ -2,11 +2,11 @@ import AddIcon from "@mui/icons-material/Add";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
+import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
-import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
@@ -30,11 +30,13 @@ import Typography from "@mui/material/Typography";
 import dayjs from "dayjs";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
+import { CategoryBudgetSummary } from "../components/CategoryBudgetSummary";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ContextualDialog } from "../components/ContextualDialog";
 import { MonetaryField } from "../components/MonetaryField";
 import { EmptyState, ErrorState, LoadingState } from "../components/QueryState";
 import { PageHeader } from "../components/PageHeader";
@@ -43,9 +45,11 @@ import { SetupJourney } from "../components/SetupJourney";
 import { SortableTableCell } from "../components/SortableTableCell";
 import { TableToolbar } from "../components/TableToolbar";
 import { accountService } from "../services/accountService";
+import { budgetService } from "../services/budgetService";
 import { categoryService } from "../services/categoryService";
 import { transactionService } from "../services/transactionService";
 import type { AccountDto } from "../types/account";
+import type { BudgetDto } from "../types/budget";
 import type { CategoryDto } from "../types/category";
 import {
   TransactionType,
@@ -75,6 +79,14 @@ const transactionSchema = z.object({
 type TransactionFormValues = z.infer<typeof transactionSchema>;
 
 type TransactionDialogMode = "create" | "view" | "edit";
+type TransactionGroupBy = "none" | "category" | "account" | "type" | "month";
+
+const transactionGroupOptions = [
+  { value: "category", label: "Category" },
+  { value: "account", label: "Account" },
+  { value: "type", label: "Type" },
+  { value: "month", label: "Month" }
+];
 
 function toTransactionFormValues(
   transaction: TransactionDto,
@@ -116,6 +128,7 @@ type TransactionDialogProps = {
   originalTransaction: TransactionDto | null;
   categories: CategoryDto[];
   accounts: AccountDto[];
+  budgets: BudgetDto[];
   isSubmitting: boolean;
   error: string | null;
   onClose: () => void;
@@ -130,6 +143,7 @@ function TransactionDialog({
   originalTransaction,
   categories,
   accounts,
+  budgets,
   isSubmitting,
   error,
   onClose,
@@ -173,8 +187,10 @@ function TransactionDialog({
 
   const [balanceToastOpen, setBalanceToastOpen] = useState(false);
   const wasOverBalanceRef = useRef(false);
-  const selectedType = Number(watch("type"));
+  const selectedType = Number(watch("type")) as TransactionType;
+  const selectedCategoryId = Number(watch("categoryId"));
   const selectedAccountId = Number(watch("accountId"));
+  const selectedDate = watch("date");
   const enteredAmount = Number(watch("amount")) || 0;
 
   const selectedAccount = useMemo(
@@ -253,7 +269,7 @@ function TransactionDialog({
 
   return (
     <>
-      <Dialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
+      <ContextualDialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
       <DialogTitle>
         {isReadOnly
           ? "Transaction Details"
@@ -361,6 +377,13 @@ function TransactionDialog({
               )}
             />
           </Stack>
+          <CategoryBudgetSummary
+            budgets={budgets}
+            categoryId={selectedCategoryId}
+            date={selectedDate}
+            transactionType={selectedType}
+            transactionAmount={enteredAmount}
+          />
           <Box>
             <MonetaryField
               name="amount"
@@ -430,7 +453,7 @@ function TransactionDialog({
           </>
         )}
       </DialogActions>
-    </Dialog>
+    </ContextualDialog>
 
       <Snackbar
         open={balanceToastOpen}
@@ -469,6 +492,7 @@ export function ExpensesPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [deepLinkError, setDeepLinkError] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<"all" | TransactionType>("all");
+  const [groupBy, setGroupBy] = useState<TransactionGroupBy>("none");
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState("date");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
@@ -487,6 +511,11 @@ export function ExpensesPage() {
     queryKey: ["accounts"],
     queryFn: accountService.getAccounts
   });
+  const budgetsQuery = useQuery({
+    queryKey: ["budgets"],
+    queryFn: budgetService.getBudgets,
+    retry: false
+  });
   const activeAccountCount = (accountsQuery.data ?? []).filter((account) => account.isActive).length;
   const categoryCount = categoriesQuery.data?.length ?? 0;
   const hasAccounts = activeAccountCount > 0;
@@ -500,7 +529,7 @@ export function ExpensesPage() {
 
   useEffect(() => {
     setPage(0);
-  }, [search, typeFilter]);
+  }, [groupBy, search, typeFilter]);
 
   const transactions = useMemo(() => {
     const searchValue = search.trim().toLowerCase();
@@ -535,6 +564,35 @@ export function ExpensesPage() {
     () => getPageRows(transactions, page, rowsPerPage),
     [page, rowsPerPage, transactions]
   );
+
+  const groupedTransactions = useMemo(() => {
+    if (groupBy === "none") {
+      return [];
+    }
+
+    const groups = new Map<string, TransactionDto[]>();
+
+    transactions.forEach((transaction) => {
+      const groupLabel =
+        groupBy === "category"
+          ? transaction.category || "Uncategorized"
+          : groupBy === "account"
+            ? transaction.account || "No account"
+            : groupBy === "type"
+              ? transaction.type === TransactionType.Income
+                ? "Income"
+                : "Expense"
+              : dayjs(transaction.date).format("MMMM YYYY");
+
+      groups.set(groupLabel, [...(groups.get(groupLabel) ?? []), transaction]);
+    });
+
+    return Array.from(groups, ([label, rows]) => ({
+      label,
+      rows,
+      total: rows.reduce((sum, transaction) => sum + transaction.amount, 0)
+    }));
+  }, [groupBy, transactions]);
 
   const invalidateTransactionSurfaces = async () => {
     await queryClient.invalidateQueries({ queryKey: ["transactions"] });
@@ -585,6 +643,20 @@ export function ExpensesPage() {
     setEditingTransaction(null);
     setDialogMode("create");
     setDialogInitialValue(null);
+    setFormError(null);
+    setDialogOpen(true);
+  };
+
+  const openView = (transaction: TransactionDto) => {
+    setEditingTransaction(transaction);
+    setDialogMode("view");
+    setDialogInitialValue(
+      toTransactionFormValues(
+        transaction,
+        categoriesQuery.data ?? [],
+        accountsQuery.data ?? []
+      )
+    );
     setFormError(null);
     setDialogOpen(true);
   };
@@ -708,16 +780,147 @@ export function ExpensesPage() {
     void transactionsQuery.refetch();
     void categoriesQuery.refetch();
     void accountsQuery.refetch();
+    void budgetsQuery.refetch();
   };
 
-  if (transactionsQuery.isLoading || categoriesQuery.isLoading || accountsQuery.isLoading) {
+  const renderTransactionRow = (transaction: TransactionDto) => (
+    <TableRow key={transaction.id} hover>
+      <TableCell data-label="Date">{formatDate(transaction.date)}</TableCell>
+      <TableCell data-label="Category" data-mobile="primary">
+        <Typography fontWeight={850}>{transaction.category}</Typography>
+      </TableCell>
+      <TableCell data-label="Account">{transaction.account || "-"}</TableCell>
+      <TableCell data-label="Type" data-mobile="hide">
+        <Chip
+          size="small"
+          label={transaction.type === TransactionType.Income ? "Income" : "Expense"}
+          color={transaction.type === TransactionType.Income ? "success" : "error"}
+          variant="outlined"
+        />
+      </TableCell>
+      <TableCell
+        data-label="Notes"
+        data-mobile={transaction.notes ? undefined : "hide"}
+        sx={{ maxWidth: 260 }}
+      >
+        <Typography className="mobile-wrap-text" variant="body2" color="text.secondary" noWrap>
+          {transaction.notes || "No notes"}
+        </Typography>
+      </TableCell>
+      <TableCell data-label="Amount" data-mobile="amount" align="right" sx={{ fontWeight: 900 }}>
+        {formatCurrency(transaction.amount)}
+      </TableCell>
+      <TableCell data-label="Actions" data-mobile="actions" align="right">
+        <Box
+          sx={{
+            display: { xs: "grid", md: "none" },
+            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+            gap: 1,
+            width: "100%"
+          }}
+        >
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<VisibilityRoundedIcon fontSize="small" />}
+            onClick={() => openView(transaction)}
+          >
+            View
+          </Button>
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<EditIcon fontSize="small" />}
+            onClick={() => openEdit(transaction)}
+          >
+            Edit
+          </Button>
+          <Button
+            size="small"
+            variant="text"
+            startIcon={<ContentCopyIcon fontSize="small" />}
+            onClick={() => openDuplicate(transaction)}
+          >
+            Duplicate
+          </Button>
+          <Button
+            size="small"
+            color="error"
+            variant="text"
+            startIcon={<DeleteIcon fontSize="small" />}
+            onClick={() => setDeletingTransaction(transaction)}
+          >
+            Delete
+          </Button>
+        </Box>
+
+        <Stack
+          direction="row"
+          spacing={0.25}
+          justifyContent="flex-end"
+          sx={{ display: { xs: "none", md: "flex" } }}
+        >
+          <Tooltip title="View transaction">
+            <IconButton
+              aria-label={`View transaction ${transaction.id}`}
+              onClick={() => openView(transaction)}
+            >
+              <VisibilityRoundedIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title="Duplicate transaction">
+            <IconButton
+              aria-label={`Duplicate transaction ${transaction.id}`}
+              onClick={() => openDuplicate(transaction)}
+            >
+              <ContentCopyIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title="Edit transaction">
+            <IconButton
+              aria-label={`Edit transaction ${transaction.id}`}
+              onClick={() => openEdit(transaction)}
+            >
+              <EditIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title="Delete transaction">
+            <IconButton
+              aria-label={`Delete transaction ${transaction.id}`}
+              color="error"
+              onClick={() => setDeletingTransaction(transaction)}
+            >
+              <DeleteIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        </Stack>
+      </TableCell>
+    </TableRow>
+  );
+
+  if (
+    transactionsQuery.isLoading ||
+    categoriesQuery.isLoading ||
+    accountsQuery.isLoading ||
+    budgetsQuery.isLoading
+  ) {
     return <LoadingState label="Loading transactions" />;
   }
 
-  if (transactionsQuery.error || categoriesQuery.error || accountsQuery.error) {
+  if (
+    transactionsQuery.error ||
+    categoriesQuery.error ||
+    accountsQuery.error ||
+    budgetsQuery.error
+  ) {
     return (
       <ErrorState
-        error={transactionsQuery.error || categoriesQuery.error || accountsQuery.error}
+        error={
+          transactionsQuery.error ||
+          categoriesQuery.error ||
+          accountsQuery.error ||
+          budgetsQuery.error
+        }
       />
     );
   }
@@ -767,32 +970,22 @@ export function ExpensesPage() {
             isRefreshing={
               transactionsQuery.isFetching ||
               categoriesQuery.isFetching ||
-              accountsQuery.isFetching
+              accountsQuery.isFetching ||
+              budgetsQuery.isFetching
             }
-          >
-            <FormControl size="small" sx={{ minWidth: 180 }}>
-              <InputLabel id="transaction-filter-label">Type</InputLabel>
-              <Select
-                labelId="transaction-filter-label"
-                label="Type"
-                value={typeFilter}
-                onChange={(event) =>
-                  setTypeFilter(
-                    event.target.value === "all"
-                      ? "all"
-                      : (Number(event.target.value) as TransactionType)
-                  )
-                }
-              >
-                <MenuItem value="all">All</MenuItem>
-                {transactionTypeOptions.map((option) => (
-                  <MenuItem key={option.value} value={option.value}>
-                    {option.label}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          </TableToolbar>
+            filterOptions={transactionTypeOptions.map((option) => ({
+              value: String(option.value),
+              label: option.label,
+              active: typeFilter === option.value
+            }))}
+            onFilterToggle={(value) => {
+              const selectedType = Number(value) as TransactionType;
+              setTypeFilter((current) => current === selectedType ? "all" : selectedType);
+            }}
+            groupByOptions={transactionGroupOptions}
+            groupBy={groupBy}
+            onGroupByChange={(value) => setGroupBy(value as TransactionGroupBy)}
+          />
         }
       >
         {transactions.length === 0 ? (
@@ -810,7 +1003,7 @@ export function ExpensesPage() {
           />
         ) : (
           <>
-            <Box sx={{ overflowX: "auto" }}>
+            <Box className="responsive-table-shell" sx={{ overflowX: "auto" }}>
               <Table className="mobile-card-table">
                 <TableHead>
                   <TableRow>
@@ -860,81 +1053,45 @@ export function ExpensesPage() {
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {pageRows.map((transaction) => (
-                    <TableRow key={transaction.id} hover>
-                      <TableCell data-label="Date">{formatDate(transaction.date)}</TableCell>
-                      <TableCell data-label="Category">
-                        <Typography fontWeight={800}>{transaction.category}</Typography>
-                      </TableCell>
-                      <TableCell data-label="Account">{transaction.account || "-"}</TableCell>
-                      <TableCell data-label="Type">
-                        <Chip
-                          size="small"
-                          label={
-                            transaction.type === TransactionType.Income
-                              ? "Income"
-                              : "Expense"
-                          }
-                          color={
-                            transaction.type === TransactionType.Income
-                              ? "success"
-                              : "error"
-                          }
-                          variant="outlined"
-                        />
-                      </TableCell>
-                      <TableCell data-label="Notes" sx={{ maxWidth: 260 }}>
-                        <Typography variant="body2" color="text.secondary" noWrap>
-                          {transaction.notes || "-"}
-                        </Typography>
-                      </TableCell>
-                      <TableCell data-label="Amount" align="right" sx={{ fontWeight: 900 }}>
-                        {formatCurrency(transaction.amount)}
-                      </TableCell>
-                      <TableCell data-label="Actions" align="right">
-                        <Tooltip title="Duplicate transaction">
-                          <IconButton
-                            aria-label={`Duplicate transaction ${transaction.id}`}
-                            onClick={() => openDuplicate(transaction)}
-                          >
-                            <ContentCopyIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                        <Tooltip title="Edit transaction">
-                          <IconButton
-                            aria-label={`Edit transaction ${transaction.id}`}
-                            onClick={() => openEdit(transaction)}
-                          >
-                            <EditIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                        <Tooltip title="Delete transaction">
-                          <IconButton
-                            aria-label={`Delete transaction ${transaction.id}`}
-                            color="error"
-                            onClick={() => setDeletingTransaction(transaction)}
-                          >
-                            <DeleteIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {groupBy === "none"
+                    ? pageRows.map(renderTransactionRow)
+                    : groupedTransactions.map((group) => (
+                        <Fragment key={group.label}>
+                          <TableRow className="table-group-row">
+                            <TableCell colSpan={7}>
+                              <Stack
+                                direction={{ xs: "column", sm: "row" }}
+                                alignItems={{ sm: "center" }}
+                                justifyContent="space-between"
+                                gap={0.5}
+                              >
+                                <Typography fontWeight={900}>{group.label}</Typography>
+                                <Typography variant="body2" color="text.secondary" fontWeight={750}>
+                                  {group.rows.length} record{group.rows.length === 1 ? "" : "s"} · {formatCurrency(group.total)}
+                                </Typography>
+                              </Stack>
+                            </TableCell>
+                          </TableRow>
+                          {group.rows.map(renderTransactionRow)}
+                        </Fragment>
+                      ))}
                 </TableBody>
               </Table>
             </Box>
-            <TablePagination
-              component="div"
-              count={transactions.length}
-              page={page}
-              rowsPerPage={rowsPerPage}
-              rowsPerPageOptions={rowsPerPageOptions}
-              onPageChange={(_, nextPage) => setPage(nextPage)}
-              onRowsPerPageChange={(event) => {
-                setRowsPerPage(Number(event.target.value));
-                setPage(0);
-              }}
-            />
+            {groupBy === "none" && (
+              <TablePagination
+                component="div"
+                count={transactions.length}
+                page={page}
+                rowsPerPage={rowsPerPage}
+                rowsPerPageOptions={rowsPerPageOptions}
+                onPageChange={(_, nextPage) => setPage(nextPage)}
+                onRowsPerPageChange={(event) => {
+                  setRowsPerPage(Number(event.target.value));
+                  setPage(0);
+                }}
+              />
+            )}
           </>
         )}
       </SectionCard>
@@ -946,6 +1103,7 @@ export function ExpensesPage() {
         originalTransaction={editingTransaction}
         categories={categoriesQuery.data ?? []}
         accounts={accountsQuery.data ?? []}
+        budgets={budgetsQuery.data ?? []}
         isSubmitting={saveMutation.isPending}
         error={formError}
         onClose={() => {

@@ -79,7 +79,7 @@ export const authService = {
     return data;
   },
 
-  restoreSession: restoreWebSession,
+  restoreSession: (forceRefresh = false) => restoreWebSession(forceRefresh),
 
   logout: closeWebSession
 };

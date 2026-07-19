@@ -4,11 +4,13 @@ import KeyboardCommandKeyRoundedIcon from "@mui/icons-material/KeyboardCommandKe
 import LightModeRoundedIcon from "@mui/icons-material/LightModeRounded";
 import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
 import MenuRoundedIcon from "@mui/icons-material/MenuRounded";
+import NotificationsRoundedIcon from "@mui/icons-material/NotificationsRounded";
 import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
 import AppBar from "@mui/material/AppBar";
 import Avatar from "@mui/material/Avatar";
+import Badge from "@mui/material/Badge";
 import Box from "@mui/material/Box";
 import ButtonBase from "@mui/material/ButtonBase";
 import Divider from "@mui/material/Divider";
@@ -26,17 +28,20 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { alpha, useTheme } from "@mui/material/styles";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { AppLogo } from "../components/AppLogo";
 import { CommandPalette } from "../components/CommandPalette";
 import { FinanceChatbot } from "../components/FinanceChatbot";
+import { FloatingCalendar } from "../components/FloatingCalendar";
 import { MobileBottomNavigation } from "../components/MobileBottomNavigation";
 import { OnboardingWalkthrough } from "../components/OnboardingWalkthrough";
 import { getNavigationItem, navigationItems } from "../config/navigation";
 import { useAuth } from "../hooks/useAuth";
 import { useColorMode } from "../hooks/useColorMode";
 import { usePreferences } from "../hooks/usePreferences";
+import { notificationService } from "../services/notificationService";
 
 const expandedDrawerWidth = 276;
 const collapsedDrawerWidth = 92;
@@ -70,6 +75,16 @@ export function AppLayout() {
   const { profileImage, displayName } = usePreferences();
   const drawerWidth = isCollapsed ? collapsedDrawerWidth : expandedDrawerWidth;
   const activeNavigationItem = getNavigationItem(location.pathname);
+  const notificationsQuery = useQuery({
+    queryKey: ["notifications", "all"],
+    queryFn: () => notificationService.getAll(false),
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+    retry: false
+  });
+  const unreadNotificationCount = (notificationsQuery.data ?? []).filter(
+    (notification) => !notification.isRead
+  ).length;
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -208,48 +223,21 @@ export function AppLayout() {
         ))}
       </Box>
 
-      <Divider />
-      <Box sx={{ p: 1.5 }}>
-        {isCollapsed && !mobile ? (
-          <Tooltip title="Expand navigation" placement="right">
-            <IconButton
-              onClick={() => setIsCollapsed(false)}
-              sx={{ width: "100%", height: 44, border: 1, borderColor: "divider" }}
-            >
-              <MenuRoundedIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-        ) : (
-          <ButtonBase
-            onClick={openProfileMenu}
-            sx={{
-              width: "100%",
-              p: 1,
-              borderRadius: 2.25,
-              justifyContent: "flex-start",
-              textAlign: "left",
-              "&:hover": { bgcolor: "action.hover" }
-            }}
-          >
-            <Stack direction="row" spacing={1.25} alignItems="center" minWidth={0}>
-              <Avatar
-                src={profileImage ?? undefined}
-                sx={{ width: 38, height: 38, bgcolor: "primary.main", fontWeight: 850, fontSize: "0.85rem" }}
+      {!mobile && isCollapsed && (
+        <>
+          <Divider />
+          <Box sx={{ p: 1.5 }}>
+            <Tooltip title="Expand navigation" placement="right">
+              <IconButton
+                onClick={() => setIsCollapsed(false)}
+                sx={{ width: "100%", height: 44, border: 1, borderColor: "divider" }}
               >
-                {getInitials(user?.email)}
-              </Avatar>
-              <Box minWidth={0}>
-                <Typography variant="body2" fontWeight={850} noWrap>
-                  {displayName || "My workspace"}
-                </Typography>
-                <Typography variant="caption" color="text.secondary" noWrap display="block">
-                  {user?.email ?? "Signed in"}
-                </Typography>
-              </Box>
-            </Stack>
-          </ButtonBase>
-        )}
-      </Box>
+                <MenuRoundedIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          </Box>
+        </>
+      )}
     </Stack>
   );
 
@@ -321,6 +309,17 @@ export function AppLayout() {
               </Typography>
             </Stack>
           </ButtonBase>
+
+          <Tooltip title="Notifications">
+            <IconButton
+              aria-label={`${unreadNotificationCount} unread notifications`}
+              onClick={() => navigate("/notifications")}
+            >
+              <Badge badgeContent={unreadNotificationCount} color="error" max={99}>
+                <NotificationsRoundedIcon />
+              </Badge>
+            </IconButton>
+          </Tooltip>
 
           <Tooltip title={mode === "light" ? "Switch to dark mode" : "Switch to light mode"}>
             <IconButton aria-label="Toggle color mode" onClick={toggleMode}>
@@ -397,6 +396,7 @@ export function AppLayout() {
 
       <MobileBottomNavigation onMore={() => setMobileOpen(true)} />
       <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />
+      <FloatingCalendar />
       <FinanceChatbot />
       <OnboardingWalkthrough />
 

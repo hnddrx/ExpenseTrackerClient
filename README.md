@@ -64,3 +64,13 @@ client. This preserves the same-origin cookie model used during development.
 - `VITE_GOOGLE_CLIENT_ID` is a public OAuth client identifier, not a secret.
 - Keep `VITE_API_BASE_URL=/api/v1` when using the local proxy or a same-origin
   production reverse proxy.
+
+## Latest UI/session refinements
+
+- Stable web-session recovery with proactive access-token refresh
+- Navbar-only user profile access
+- Odoo-inspired transaction Filters and Group By controls
+- Anchored Finance Assistant panel
+- Right-side contextual form/detail panels on desktop and full-screen sheets on mobile
+
+See `SESSION_AND_SEARCH_UPDATE.md` and `BACKEND_CHANGES_REQUIRED.md` for implementation and server requirements.

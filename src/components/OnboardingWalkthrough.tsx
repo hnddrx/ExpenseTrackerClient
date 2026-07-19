@@ -6,6 +6,10 @@ import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
 import CategoryRoundedIcon from "@mui/icons-material/CategoryRounded";
 import DarkModeRoundedIcon from "@mui/icons-material/DarkModeRounded";
 import FlagRoundedIcon from "@mui/icons-material/FlagRounded";
+import CalendarMonthRoundedIcon from "@mui/icons-material/CalendarMonthRounded";
+import InsightsRoundedIcon from "@mui/icons-material/InsightsRounded";
+import RepeatRoundedIcon from "@mui/icons-material/RepeatRounded";
+import SavingsRoundedIcon from "@mui/icons-material/SavingsRounded";
 import LightModeRoundedIcon from "@mui/icons-material/LightModeRounded";
 import PaidRoundedIcon from "@mui/icons-material/PaidRounded";
 import ReceiptLongRoundedIcon from "@mui/icons-material/ReceiptLongRounded";
@@ -43,17 +47,42 @@ const setupItems = [
   {
     icon: <AccountBalanceWalletRoundedIcon />,
     title: "Create your accounts",
-    description: "Create your cash, bank, card, or e-wallet accounts first so every transaction has a clear source."
+    description: "Add cash, bank, card, or e-wallet accounts so every balance has a reliable source."
   },
   {
     icon: <CategoryRoundedIcon />,
-    title: "Create your categories",
-    description: "Set up categories for income and expenses before encoding any transaction."
+    title: "Organize your categories",
+    description: "Group income and expenses with clear categories and recognizable icons."
   },
   {
     icon: <ReceiptLongRoundedIcon />,
-    title: "Create your transactions",
-    description: "Once an account and category exist, you can record income and expenses with complete details."
+    title: "Record your transactions",
+    description: "Capture income and expenses with the correct account, category, date, and notes."
+  },
+  {
+    icon: <FlagRoundedIcon />,
+    title: "Build a monthly budget",
+    description: "Set practical limits per category and compare them with recurring commitments before spending."
+  },
+  {
+    icon: <RepeatRoundedIcon />,
+    title: "Schedule recurring activity",
+    description: "Automate predictable bills or income and review their effect on each category budget."
+  },
+  {
+    icon: <SavingsRoundedIcon />,
+    title: "Create savings goals",
+    description: "Turn the money you keep into specific targets and monitor your progress from the dashboard."
+  },
+  {
+    icon: <CalendarMonthRoundedIcon />,
+    title: "Review the calendar and alerts",
+    description: "Use the floating calendar and notification bell to spot upcoming payments and important updates."
+  },
+  {
+    icon: <InsightsRoundedIcon />,
+    title: "Use reports and audit history",
+    description: "Review trends, verify business-module changes, and customize the dashboard to show only what matters."
   }
 ];
 
@@ -245,12 +274,18 @@ export function OnboardingWalkthrough() {
         {activeStep === 2 && (
           <Stack spacing={2.5}>
             <Box>
-              <Typography variant="h5" fontWeight={950}>The best order to set things up</Typography>
+              <Typography variant="h5" fontWeight={950}>Your recommended setup workflow</Typography>
               <Typography color="text.secondary" sx={{ mt: 0.75 }}>
-                Follow this order to avoid confusing balances and incomplete reports.
+                Start with the essentials, then add planning and review tools when you are ready.
               </Typography>
             </Box>
-            <Stack spacing={1.25}>
+            <Box
+              sx={{
+                display: "grid",
+                gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))" },
+                gap: 1.25
+              }}
+            >
               {setupItems.map((item, index) => (
                 <Stack
                   key={item.title}
@@ -283,7 +318,7 @@ export function OnboardingWalkthrough() {
                   </Box>
                 </Stack>
               ))}
-            </Stack>
+            </Box>
           </Stack>
         )}
 
@@ -330,7 +365,7 @@ export function OnboardingWalkthrough() {
                 <Box>
                   <Typography fontWeight={900}>You’re ready</Typography>
                   <Typography variant="body2" color="text.secondary" sx={{ mt: 0.35 }}>
-                    Start by creating an account, then create your categories, and only then add your first transaction.
+                    Start with an account and categories, record your first transaction, then add budgets, recurring schedules, goals, and reports at your own pace.
                   </Typography>
                 </Box>
               </Stack>

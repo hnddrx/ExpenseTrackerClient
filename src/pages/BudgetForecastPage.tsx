@@ -5,7 +5,6 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
-import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
@@ -26,6 +25,7 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { ContextualDialog } from "../components/ContextualDialog";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorState, LoadingState } from "../components/QueryState";
 import { SectionCard } from "../components/SectionCard";
@@ -245,8 +245,8 @@ export function BudgetForecastPage() {
               title={`${month.monthName} category forecast`}
               subtitle="Compare the forecast with your saved budget, then create or adjust it here without leaving this page."
             >
-              <Box sx={{ overflowX: "auto" }}>
-                <Table size="small">
+              <Box className="responsive-table-shell" sx={{ overflowX: "auto" }}>
+                <Table size="small" className="mobile-card-table">
                   <TableHead>
                     <TableRow>
                       <TableCell>Category</TableCell>
@@ -262,16 +262,16 @@ export function BudgetForecastPage() {
                   <TableBody>
                     {month.categories.map((category) => (
                       <TableRow key={category.categoryId} hover>
-                        <TableCell>
+                        <TableCell data-label="Category" data-mobile="primary">
                           <Stack direction="row" spacing={1} alignItems="center">
                             <Box sx={{ width: 10, height: 10, borderRadius: "50%", bgcolor: category.color }} />
                             <Typography variant="body2" fontWeight={800}>{category.category}</Typography>
                           </Stack>
                         </TableCell>
-                        <TableCell align="right">{formatCurrency(category.historicalAverageExpense)}</TableCell>
-                        <TableCell align="right">{formatCurrency(category.recurringCommittedExpense)}</TableCell>
-                        <TableCell align="right">{formatCurrency(category.forecastExpense)}</TableCell>
-                        <TableCell align="right">
+                        <TableCell data-label="Average" align="right">{formatCurrency(category.historicalAverageExpense)}</TableCell>
+                        <TableCell data-label="Recurring" align="right">{formatCurrency(category.recurringCommittedExpense)}</TableCell>
+                        <TableCell data-label="Forecast" data-mobile="amount" align="right">{formatCurrency(category.forecastExpense)}</TableCell>
+                        <TableCell data-label="Saved budget" align="right">
                           {category.budgetId === null ? (
                             <Typography variant="body2" color="text.secondary">
                               Not set
@@ -287,9 +287,9 @@ export function BudgetForecastPage() {
                             </Stack>
                           )}
                         </TableCell>
-                        <TableCell align="right">{formatCurrency(category.recommendedBudget)}</TableCell>
-                        <TableCell><Chip size="small" label={category.riskLevel} color={riskColor(category.riskLevel)} /></TableCell>
-                        <TableCell align="right">
+                        <TableCell data-label="Recommended" align="right">{formatCurrency(category.recommendedBudget)}</TableCell>
+                        <TableCell data-label="Risk"><Chip size="small" label={category.riskLevel} color={riskColor(category.riskLevel)} /></TableCell>
+                        <TableCell data-label="Budget action" data-mobile="actions" align="right">
                           <Tooltip
                             title={category.budgetId === null ? "Create budget" : "Edit budget"}
                           >
@@ -317,7 +317,7 @@ export function BudgetForecastPage() {
         </Stack>
       ) : null}
 
-      <Dialog
+      <ContextualDialog
         open={Boolean(budgetEditor)}
         onClose={closeBudgetEditor}
         fullWidth
@@ -383,7 +383,7 @@ export function BudgetForecastPage() {
             {saveBudgetMutation.isPending ? "Saving" : "Save Budget"}
           </Button>
         </DialogActions>
-      </Dialog>
+      </ContextualDialog>
     </Box>
   );
 }

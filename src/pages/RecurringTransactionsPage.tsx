@@ -7,7 +7,6 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
-import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
@@ -33,9 +32,13 @@ import dayjs from "dayjs";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
+import { CategoryBudgetSummary } from "../components/CategoryBudgetSummary";
+import { CategoryIcon } from "../components/CategoryIcon";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ContextualDialog } from "../components/ContextualDialog";
 import { MonetaryField } from "../components/MonetaryField";
 import { EmptyState, ErrorState, LoadingState } from "../components/QueryState";
 import { PageHeader } from "../components/PageHeader";
@@ -43,9 +46,11 @@ import { SectionCard } from "../components/SectionCard";
 import { SortableTableCell } from "../components/SortableTableCell";
 import { TableToolbar } from "../components/TableToolbar";
 import { accountService } from "../services/accountService";
+import { budgetService } from "../services/budgetService";
 import { categoryService } from "../services/categoryService";
 import { recurringTransactionService } from "../services/recurringTransactionService";
 import type { AccountDto } from "../types/account";
+import type { BudgetDto } from "../types/budget";
 import type { CategoryDto } from "../types/category";
 import type {
   CreateRecurringTransactionDto,
@@ -118,6 +123,7 @@ type RecurringDialogProps = {
   isEditing: boolean;
   accounts: AccountDto[];
   categories: CategoryDto[];
+  budgets: BudgetDto[];
   isSubmitting: boolean;
   error: string | null;
   onClose: () => void;
@@ -130,6 +136,7 @@ function RecurringDialog({
   isEditing,
   accounts,
   categories,
+  budgets,
   isSubmitting,
   error,
   onClose,
@@ -139,6 +146,7 @@ function RecurringDialog({
     control,
     handleSubmit,
     reset,
+    watch,
     formState: { isDirty }
   } = useForm<RecurringFormValues>({
     resolver: zodResolver(recurringSchema),
@@ -173,8 +181,13 @@ function RecurringDialog({
     });
   }, [accounts, categories, initialValue, open, reset]);
 
+  const selectedType = Number(watch("type")) as TransactionType;
+  const selectedCategoryId = Number(watch("categoryId"));
+  const selectedStartDate = watch("startDate");
+  const enteredAmount = Number(watch("amount")) || 0;
+
   return (
-    <Dialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
+    <ContextualDialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
       <DialogTitle>{isEditing ? "Edit Recurring Transaction" : "New Recurring Transaction"}</DialogTitle>
       <DialogContent>
         <Stack
@@ -249,6 +262,14 @@ function RecurringDialog({
               )}
             />
           </Stack>
+          <CategoryBudgetSummary
+            budgets={budgets}
+            categoryId={selectedCategoryId}
+            date={selectedStartDate}
+            transactionType={selectedType}
+            transactionAmount={enteredAmount}
+            recurring
+          />
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
             <Controller
               name="dayOfMonth"
@@ -349,12 +370,15 @@ function RecurringDialog({
           {isSubmitting ? "Saving" : "Save"}
         </Button>
       </DialogActions>
-    </Dialog>
+    </ContextualDialog>
   );
 }
 
 export function RecurringTransactionsPage() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const categoryFilterId = Number(searchParams.get("categoryId")) || null;
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingRecurring, setEditingRecurring] = useState<RecurringTransactionDto | null>(null);
   const [dialogInitialValue, setDialogInitialValue] = useState<RecurringFormValues | null>(null);
@@ -384,6 +408,11 @@ export function RecurringTransactionsPage() {
     queryKey: ["categories"],
     queryFn: categoryService.getCategories
   });
+  const budgetsQuery = useQuery({
+    queryKey: ["budgets"],
+    queryFn: budgetService.getBudgets,
+    retry: false
+  });
 
   useEffect(() => {
     setPage(0);
@@ -392,6 +421,10 @@ export function RecurringTransactionsPage() {
   const recurringRows = useMemo(() => {
     const searchValue = search.trim().toLowerCase();
     const filtered = (recurringQuery.data ?? []).filter((item) => {
+      if (categoryFilterId && item.categoryId !== categoryFilterId) {
+        return false;
+      }
+
       if (!searchValue) {
         return true;
       }
@@ -417,12 +450,22 @@ export function RecurringTransactionsPage() {
       dayOfMonth: (item) => item.dayOfMonth,
       isActive: (item) => item.isActive
     });
-  }, [recurringQuery.data, search, sortDirection, sortKey]);
+  }, [categoryFilterId, recurringQuery.data, search, sortDirection, sortKey]);
 
   const pageRows = useMemo(
     () => getPageRows(recurringRows, page, rowsPerPage),
     [page, recurringRows, rowsPerPage]
   );
+
+  const currentBudgetByCategoryId = useMemo(() => {
+    const year = dayjs().year();
+    const month = dayjs().month() + 1;
+    return new Map(
+      (budgetsQuery.data ?? [])
+        .filter((budget) => budget.year === year && budget.month === month)
+        .map((budget) => [budget.categoryId, budget])
+    );
+  }, [budgetsQuery.data]);
 
   const invalidateRecurringSurfaces = async () => {
     await queryClient.invalidateQueries({ queryKey: ["recurring-transactions"] });
@@ -509,6 +552,7 @@ export function RecurringTransactionsPage() {
     void upcomingQuery.refetch();
     void accountsQuery.refetch();
     void categoriesQuery.refetch();
+    void budgetsQuery.refetch();
   };
 
   const openCreate = () => {
@@ -536,7 +580,8 @@ export function RecurringTransactionsPage() {
     recurringQuery.isLoading ||
     upcomingQuery.isLoading ||
     accountsQuery.isLoading ||
-    categoriesQuery.isLoading;
+    categoriesQuery.isLoading ||
+    budgetsQuery.isLoading;
   const error =
     recurringQuery.error ||
     upcomingQuery.error ||
@@ -573,6 +618,27 @@ export function RecurringTransactionsPage() {
         }
       />
 
+      {categoryFilterId && (
+        <Alert
+          severity="info"
+          sx={{ mb: 2 }}
+          action={
+            <Button
+              color="inherit"
+              size="small"
+              onClick={() => {
+                searchParams.delete("categoryId");
+                setSearchParams(searchParams, { replace: true });
+              }}
+            >
+              Clear filter
+            </Button>
+          }
+        >
+          Showing recurring schedules for the selected budget category.
+        </Alert>
+      )}
+
       {generatedMessage && (
         <Alert
           severity={generateMutation.isError ? "error" : "success"}
@@ -602,7 +668,8 @@ export function RecurringTransactionsPage() {
               recurringQuery.isFetching ||
               upcomingQuery.isFetching ||
               accountsQuery.isFetching ||
-              categoriesQuery.isFetching
+              categoriesQuery.isFetching ||
+              budgetsQuery.isFetching
             }
           />
         }
@@ -618,7 +685,7 @@ export function RecurringTransactionsPage() {
           />
         ) : (
           <>
-            <Box sx={{ overflowX: "auto" }}>
+            <Box className="responsive-table-shell" sx={{ overflowX: "auto" }}>
               <Table className="mobile-card-table">
                 <TableHead>
                   <TableRow>
@@ -640,6 +707,7 @@ export function RecurringTransactionsPage() {
                     <SortableTableCell sortKey="amount" activeKey={sortKey} direction={sortDirection} onSort={handleSort} align="right">
                       Amount
                     </SortableTableCell>
+                    <TableCell>Current budget</TableCell>
                     <SortableTableCell sortKey="isActive" activeKey={sortKey} direction={sortDirection} onSort={handleSort}>
                       Status
                     </SortableTableCell>
@@ -650,11 +718,26 @@ export function RecurringTransactionsPage() {
                   {pageRows.map((item) => (
                     <TableRow key={item.id} hover>
                       <TableCell data-label="Next Run">{formatDate(item.nextRunDate)}</TableCell>
-                      <TableCell data-label="Category">
-                        <Typography fontWeight={800}>{item.category}</Typography>
+                      <TableCell data-label="Category" data-mobile="primary">
+                        <Stack direction="row" spacing={1} alignItems="center">
+                          <Box
+                            sx={{
+                              width: 34,
+                              height: 34,
+                              display: "grid",
+                              placeItems: "center",
+                              borderRadius: 1.75,
+                              color: item.color,
+                              bgcolor: `${item.color}18`
+                            }}
+                          >
+                            <CategoryIcon name={item.icon} fontSize="small" />
+                          </Box>
+                          <Typography fontWeight={800}>{item.category}</Typography>
+                        </Stack>
                       </TableCell>
                       <TableCell data-label="Account">{item.account}</TableCell>
-                      <TableCell data-label="Type">
+                      <TableCell data-label="Type" data-mobile="hide">
                         <Chip
                           size="small"
                           label={item.type === TransactionType.Income ? "Income" : "Expense"}
@@ -663,8 +746,30 @@ export function RecurringTransactionsPage() {
                         />
                       </TableCell>
                       <TableCell data-label="Day">{item.dayOfMonth}</TableCell>
-                      <TableCell data-label="Amount" align="right" sx={{ fontWeight: 900 }}>
+                      <TableCell data-label="Amount" data-mobile="amount" align="right" sx={{ fontWeight: 900 }}>
                         {formatCurrency(item.amount)}
+                      </TableCell>
+                      <TableCell data-label="Current budget">
+                        {currentBudgetByCategoryId.has(item.categoryId) ? (
+                          <Button
+                            size="small"
+                            onClick={() => navigate(`/budgets/${currentBudgetByCategoryId.get(item.categoryId)?.id}`)}
+                            sx={{ px: 0, minWidth: 0, fontWeight: 850 }}
+                          >
+                            {formatCurrency(currentBudgetByCategoryId.get(item.categoryId)?.amount ?? 0)}
+                          </Button>
+                        ) : item.type === TransactionType.Expense ? (
+                          <Button
+                            size="small"
+                            color="warning"
+                            onClick={() => navigate("/budgets")}
+                            sx={{ px: 0, minWidth: 0 }}
+                          >
+                            Add budget
+                          </Button>
+                        ) : (
+                          <Typography variant="body2" color="text.secondary">Not applicable</Typography>
+                        )}
                       </TableCell>
                       <TableCell data-label="Status">
                         <Chip
@@ -674,7 +779,7 @@ export function RecurringTransactionsPage() {
                           variant="outlined"
                         />
                       </TableCell>
-                      <TableCell data-label="Actions" align="right">
+                      <TableCell data-label="Actions" data-mobile="actions" align="right">
                         <Tooltip title="Duplicate schedule">
                           <IconButton
                             aria-label={`Duplicate schedule ${item.id}`}
@@ -745,8 +850,8 @@ export function RecurringTransactionsPage() {
           {(upcomingQuery.data ?? []).length === 0 ? (
             <EmptyState title="No upcoming scheduled items" />
           ) : (
-            <Box sx={{ overflowX: "auto" }}>
-              <Table size="small">
+            <Box className="responsive-table-shell" sx={{ overflowX: "auto" }}>
+              <Table size="small" className="mobile-card-table">
                 <TableHead>
                   <TableRow>
                     <TableCell>Due Date</TableCell>
@@ -759,10 +864,10 @@ export function RecurringTransactionsPage() {
                 <TableBody>
                   {(upcomingQuery.data ?? []).map((item) => (
                     <TableRow key={item.id} hover>
-                      <TableCell>{formatDate(item.nextRunDate)}</TableCell>
-                      <TableCell>{item.category}</TableCell>
-                      <TableCell>{item.account}</TableCell>
-                      <TableCell>
+                      <TableCell data-label="Due date">{formatDate(item.nextRunDate)}</TableCell>
+                      <TableCell data-label="Category" data-mobile="primary"><Typography fontWeight={850}>{item.category}</Typography></TableCell>
+                      <TableCell data-label="Account">{item.account}</TableCell>
+                      <TableCell data-label="Status">
                         <Chip
                           size="small"
                           label={
@@ -776,7 +881,7 @@ export function RecurringTransactionsPage() {
                           variant="outlined"
                         />
                       </TableCell>
-                      <TableCell align="right" sx={{ fontWeight: 800 }}>
+                      <TableCell data-label="Amount" data-mobile="amount" align="right" sx={{ fontWeight: 800 }}>
                         {formatCurrency(item.amount)}
                       </TableCell>
                     </TableRow>
@@ -794,6 +899,7 @@ export function RecurringTransactionsPage() {
         isEditing={Boolean(editingRecurring)}
         accounts={accountsQuery.data ?? []}
         categories={categoriesQuery.data ?? []}
+        budgets={budgetsQuery.data ?? []}
         isSubmitting={saveMutation.isPending}
         error={formError}
         onClose={() => {

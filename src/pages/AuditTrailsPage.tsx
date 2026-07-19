@@ -14,14 +14,19 @@ import TableCell from "@mui/material/TableCell";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import TextField from "@mui/material/TextField";
-import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../components/QueryState";
 import { SectionCard } from "../components/SectionCard";
 import { auditTrailService } from "../services/auditTrailService";
+
+const hiddenAuditModulePattern = /^(auth|authentication|authorization|identity|session|sessions|token|tokens|security)([._ -]|$)/i;
+
+function isBusinessModule(moduleName: string) {
+  return !hiddenAuditModulePattern.test(moduleName.trim());
+}
 
 export function AuditTrailsPage() {
   const [page, setPage] = useState(1);
@@ -37,7 +42,7 @@ export function AuditTrailsPage() {
     queryKey: ["audit-trails", page, module, status, search],
     queryFn: () => auditTrailService.getConsolidated({
       page,
-      pageSize: 20,
+      pageSize: 50,
       module: module || undefined,
       succeeded: status === "all" ? undefined : status === "success",
       search: search.trim() || undefined,
@@ -46,17 +51,26 @@ export function AuditTrailsPage() {
     })
   });
 
+  const moduleSummary = useMemo(
+    () => (summaryQuery.data ?? []).filter((item) => isBusinessModule(item.module)),
+    [summaryQuery.data]
+  );
+  const visibleAuditItems = useMemo(
+    () => (auditQuery.data?.items ?? []).filter((item) => isBusinessModule(item.module)),
+    [auditQuery.data?.items]
+  );
+
   const resetPage = () => setPage(1);
 
   return (
     <Box>
       <PageHeader
         title="Audit trail"
-        eyebrow="Consolidated, privacy-safe activity history across every module"
+        eyebrow="Business-module activity only. Authentication events and internal API details stay hidden."
       />
 
       <Stack spacing={2.5}>
-        {summaryQuery.data?.length ? (
+        {moduleSummary.length ? (
           <Box
             sx={{
               display: "grid",
@@ -64,7 +78,7 @@ export function AuditTrailsPage() {
               gap: 1.5
             }}
           >
-            {summaryQuery.data.map((item) => (
+            {moduleSummary.map((item) => (
               <Stack
                 key={item.module}
                 spacing={0.5}
@@ -81,13 +95,13 @@ export function AuditTrailsPage() {
         ) : null}
 
         <SectionCard
-          title="All activity"
-          subtitle="Entity ID identifies the exact record affected by an operation."
+          title="Module activity"
+          subtitle="Review meaningful changes without exposing authentication logs, internal routes, or diagnostic identifiers."
         >
           <Stack spacing={2}>
             <Stack direction={{ xs: "column", md: "row" }} spacing={1.5}>
               <TextField
-                label="Search route, action, trace, or entity"
+                label="Search module, operation, or entity"
                 value={search}
                 onChange={(event) => {
                   setSearch(event.target.value);
@@ -95,7 +109,7 @@ export function AuditTrailsPage() {
                 }}
                 fullWidth
               />
-              <FormControl sx={{ minWidth: 180 }}>
+              <FormControl sx={{ minWidth: { xs: "100%", md: 180 } }}>
                 <InputLabel>Module</InputLabel>
                 <Select
                   value={module}
@@ -106,12 +120,12 @@ export function AuditTrailsPage() {
                   }}
                 >
                   <MenuItem value="">All modules</MenuItem>
-                  {summaryQuery.data?.map((item) => (
+                  {moduleSummary.map((item) => (
                     <MenuItem key={item.module} value={item.module}>{item.module}</MenuItem>
                   ))}
                 </Select>
               </FormControl>
-              <FormControl sx={{ minWidth: 160 }}>
+              <FormControl sx={{ minWidth: { xs: "100%", md: 160 } }}>
                 <InputLabel>Result</InputLabel>
                 <Select
                   value={status}
@@ -132,10 +146,10 @@ export function AuditTrailsPage() {
               <LoadingState label="Loading audit history" />
             ) : auditQuery.error ? (
               <ErrorState error={auditQuery.error} />
-            ) : auditQuery.data?.items.length ? (
+            ) : visibleAuditItems.length ? (
               <>
                 <Box sx={{ overflowX: "auto" }}>
-                  <Table size="small">
+                  <Table size="small" className="mobile-card-table">
                     <TableHead>
                       <TableRow>
                         <TableCell>Time</TableCell>
@@ -144,39 +158,29 @@ export function AuditTrailsPage() {
                         <TableCell>Entity ID</TableCell>
                         <TableCell>Result</TableCell>
                         <TableCell>Duration</TableCell>
-                        <TableCell>Trace ID</TableCell>
                       </TableRow>
                     </TableHead>
                     <TableBody>
-                      {auditQuery.data.items.map((item) => (
+                      {visibleAuditItems.map((item) => (
                         <TableRow key={item.id} hover>
-                          <TableCell sx={{ whiteSpace: "nowrap" }}>
+                          <TableCell data-label="Time" sx={{ whiteSpace: "nowrap" }}>
                             {new Date(item.createdAtUtc).toLocaleString()}
                           </TableCell>
-                          <TableCell><Chip size="small" label={item.module} /></TableCell>
-                          <TableCell>
+                          <TableCell data-label="Module" data-mobile="primary"><Chip size="small" label={item.module} /></TableCell>
+                          <TableCell data-label="Operation">
                             <Typography variant="body2" fontWeight={750}>{item.operation}</Typography>
-                            <Typography variant="caption" color="text.secondary">
-                              {item.method} {item.route}
-                            </Typography>
                           </TableCell>
-                          <TableCell>{item.entityId ?? "—"}</TableCell>
-                          <TableCell>
+                          <TableCell data-label="Entity ID">{item.entityId ?? "—"}</TableCell>
+                          <TableCell data-label="Result">
                             <Chip
                               size="small"
                               icon={item.succeeded ? <CheckCircleRoundedIcon /> : <ErrorRoundedIcon />}
-                              label={item.statusCode}
+                              label={item.succeeded ? "Successful" : "Failed"}
                               color={item.succeeded ? "success" : "error"}
+                              variant="outlined"
                             />
                           </TableCell>
-                          <TableCell>{item.elapsedMilliseconds} ms</TableCell>
-                          <TableCell>
-                            <Tooltip title={item.traceId}>
-                              <Typography variant="caption" sx={{ fontFamily: "monospace" }}>
-                                {item.traceId.slice(0, 12)}…
-                              </Typography>
-                            </Tooltip>
-                          </TableCell>
+                          <TableCell data-label="Duration">{item.elapsedMilliseconds} ms</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -184,10 +188,10 @@ export function AuditTrailsPage() {
                 </Box>
                 <Stack direction={{ xs: "column", sm: "row" }} spacing={2} justifyContent="space-between" alignItems="center">
                   <Typography variant="body2" color="text.secondary">
-                    Showing {auditQuery.data.firstItem}–{auditQuery.data.lastItem} of {auditQuery.data.totalRecords}
+                    {visibleAuditItems.length} module event{visibleAuditItems.length === 1 ? "" : "s"} shown on this page
                   </Typography>
                   <Pagination
-                    count={Math.max(auditQuery.data.totalPages, 1)}
+                    count={Math.max(auditQuery.data?.totalPages ?? 1, 1)}
                     page={page}
                     onChange={(_, value) => setPage(value)}
                     color="primary"
@@ -195,7 +199,7 @@ export function AuditTrailsPage() {
                 </Stack>
               </>
             ) : (
-              <EmptyState title="No audit events match these filters." />
+              <EmptyState title="No module audit events match these filters." />
             )}
           </Stack>
         </SectionCard>

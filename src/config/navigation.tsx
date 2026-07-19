@@ -6,7 +6,6 @@ import DashboardRoundedIcon from "@mui/icons-material/DashboardRounded";
 import FlagRoundedIcon from "@mui/icons-material/FlagRounded";
 import HistoryRoundedIcon from "@mui/icons-material/HistoryRounded";
 import NotificationsRoundedIcon from "@mui/icons-material/NotificationsRounded";
-import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
 import ReceiptLongRoundedIcon from "@mui/icons-material/ReceiptLongRounded";
 import RepeatRoundedIcon from "@mui/icons-material/RepeatRounded";
 import SavingsRoundedIcon from "@mui/icons-material/SavingsRounded";
@@ -121,13 +120,6 @@ export const navigationItems: NavigationItem[] = [
     icon: <HistoryRoundedIcon />,
     group: "Insights",
     keywords: ["activity", "history", "security", "logs"]
-  },
-  {
-    label: "Profile",
-    path: "/profile",
-    icon: <PersonRoundedIcon />,
-    group: "Insights",
-    keywords: ["account", "user", "avatar", "photo"]
   },
   {
     label: "Settings",
