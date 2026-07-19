@@ -31,7 +31,13 @@ type Insight = {
   message: string;
 };
 
-export function ChibiMascot({ mood }: { mood: MascotMood }) {
+export function ChibiMascot({
+  mood,
+  size
+}: {
+  mood: MascotMood;
+  size?: number;
+}) {
   const isConcerned = mood === "concerned";
   const isThinking = mood === "thinking";
   const isCelebrate = mood === "celebrate";
@@ -43,8 +49,8 @@ export function ChibiMascot({ mood }: { mood: MascotMood }) {
       role="img"
       aria-label={`Finance mascot feeling ${mood}`}
       sx={{
-        width: { xs: 142, sm: 170 },
-        height: { xs: 142, sm: 170 },
+        width: size ?? { xs: 142, sm: 170 },
+        height: size ?? { xs: 142, sm: 170 },
         overflow: "visible",
         filter: "drop-shadow(0 16px 20px rgba(29, 59, 50, 0.16))",
         animation: "mascotFloat 3.8s ease-in-out infinite",

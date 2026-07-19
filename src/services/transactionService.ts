@@ -4,10 +4,26 @@ import type {
   TransactionDto,
   UpdateTransactionDto
 } from "../types/transaction";
+import type { PagedResult } from "../types/api";
+
+type TransactionQuery = {
+  page?: number;
+  pageSize?: number;
+  sortBy?: "date" | "amount" | "category" | "account";
+  sortDirection?: "asc" | "desc";
+};
 
 export const transactionService = {
   async getTransactions() {
     const { data } = await httpClient.get<TransactionDto[]>("/Transactions");
+    return data;
+  },
+
+  async getPaged(query: TransactionQuery) {
+    const { data } = await httpClient.get<PagedResult<TransactionDto>>(
+      "/Transactions/paged",
+      { params: query }
+    );
     return data;
   },
 

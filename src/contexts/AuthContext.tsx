@@ -18,6 +18,7 @@ import { authService } from "../services/authService";
 import { getUserFromToken } from "../utils/jwt";
 import { getAccessToken, setAccessToken } from "../api/httpClient";
 import { queryClient } from "../api/queryClient";
+import { subscribeToAuthenticationChanges } from "../api/authEvents";
 import {
   clearActiveUserScope,
   clearLegacyGlobalPreferences,
@@ -82,9 +83,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     clearLegacyGlobalPreferences();
     clearLegacyStoredAuthToken();
 
-    const handleAuthenticationChanged = (event: Event) => {
-      const token = (event as CustomEvent<{ token: string | null }>).detail.token;
-
+    const handleAuthenticationChanged = (token: string | null) => {
       if (!token) {
         clearSession();
         return;
@@ -95,8 +94,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setState({ token, user });
     };
 
-    window.addEventListener(
-      "expense-tracker:authentication-changed",
+    const unsubscribe = subscribeToAuthenticationChanges(
       handleAuthenticationChanged
     );
 
@@ -113,10 +111,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
     return () => {
       isMounted = false;
-      window.removeEventListener(
-        "expense-tracker:authentication-changed",
-        handleAuthenticationChanged
-      );
+      unsubscribe();
     };
   }, [clearSession, refreshSession]);
 

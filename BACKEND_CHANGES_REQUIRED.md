@@ -1,5 +1,12 @@
 # Remaining Backend Changes
 
+> Integration update (2026-07-19): the opening-balance rule, browser refresh and
+> logout endpoints, HTTP-only cookie handling, notification upsert/deactivation,
+> safe action URLs, and business-only audit responses are now implemented. The
+> multi-device/atomic refresh-session store and distributed production worker
+> architecture remain scale follow-ups; see
+> `../ExpenseTracker-Pro/docs/PRODUCTION-SCALE.md`.
+
 ## 1. Budget funding-account comparison
 
 No Budget API or DTO change is required for this feature.

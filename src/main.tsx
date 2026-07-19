@@ -8,6 +8,7 @@ import { AuthProvider } from "./contexts/AuthContext";
 import { ColorModeProvider } from "./contexts/ColorModeContext";
 import { PreferencesProvider } from "./contexts/PreferencesContext";
 import { PwaInstallProvider } from "./contexts/PwaInstallContext";
+import { AppErrorBoundary } from "./components/AppErrorBoundary";
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
@@ -17,18 +18,20 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <ColorModeProvider>
-          <PreferencesProvider>
-            <PwaInstallProvider>
-              <BrowserRouter>
-                <App />
-              </BrowserRouter>
-            </PwaInstallProvider>
-          </PreferencesProvider>
-        </ColorModeProvider>
-      </AuthProvider>
-    </QueryClientProvider>
+    <AppErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <ColorModeProvider>
+            <PreferencesProvider>
+              <PwaInstallProvider>
+                <BrowserRouter>
+                  <App />
+                </BrowserRouter>
+              </PwaInstallProvider>
+            </PreferencesProvider>
+          </ColorModeProvider>
+        </AuthProvider>
+      </QueryClientProvider>
+    </AppErrorBoundary>
   </StrictMode>
 );

@@ -3,13 +3,8 @@ export type AuditTrailDto = {
   module: string;
   operation: string;
   entityId: string | null;
-  method: string;
-  route: string;
-  action: string;
-  statusCode: number;
   succeeded: boolean;
   elapsedMilliseconds: number;
-  traceId: string;
   createdAtUtc: string;
 };
 
@@ -27,11 +22,9 @@ export type AuditTrailQuery = {
   module?: string;
   operation?: string;
   entityId?: string;
-  statusCode?: number;
   succeeded?: boolean;
   fromUtc?: string;
   toUtc?: string;
-  traceId?: string;
   search?: string;
   sortBy?: string;
   sortDirection?: "asc" | "desc";

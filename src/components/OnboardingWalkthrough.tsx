@@ -119,7 +119,7 @@ export function OnboardingWalkthrough() {
     setDisplayName(nameDraft);
     setCurrency(currencyDraft);
     setOnboardingCompleted(true);
-    navigate("/accounts", { replace: true });
+    navigate("/accounts?new=1", { replace: true });
   };
 
   return (
