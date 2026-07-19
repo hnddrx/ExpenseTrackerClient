@@ -49,9 +49,47 @@ export type DailySpendingDto = {
 export type CalendarSpendingDto = {
   date: string;
   day: number;
+  dayOfWeek?: string;
   totalExpense: number;
   transactionCount: number;
   hasSpending: boolean;
+  largestExpense?: number;
+  topCategory?: string | null;
+  isToday?: boolean;
+  transactions?: CalendarExpenseTransactionDto[];
+};
+
+export type CalendarExpenseTransactionDto = {
+  id: number;
+  date: string;
+  amount: number;
+  notes: string;
+  categoryId: number;
+  category: string;
+  color: string;
+  icon: string;
+  accountId: number | null;
+  account: string | null;
+  isRecurring: boolean;
+};
+
+export type ExpenseCalendarDto = {
+  year: number;
+  month: number;
+  monthName: string;
+  periodStart: string;
+  periodEndExclusive: string;
+  totalExpense: number;
+  transactionCount: number;
+  spendingDays: number;
+  averagePerSpendingDay: number;
+  averagePerCalendarDay: number;
+  largestDailyExpense: number;
+  previousYear: number;
+  previousMonth: number;
+  nextYear: number;
+  nextMonth: number;
+  days: CalendarSpendingDto[];
 };
 
 export type LargestTransactionDto = {

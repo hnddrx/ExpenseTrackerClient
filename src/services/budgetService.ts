@@ -2,6 +2,7 @@ import { httpClient } from "../api/httpClient";
 import type {
   BudgetAlertDto,
   BudgetDto,
+  BudgetForecastDto,
   BudgetSummaryDto,
   BudgetVsActualDto,
   CreateBudgetDto,
@@ -52,6 +53,13 @@ export const budgetService = {
       "/Budgets/budget-vs-actual",
       { params: { year, month } }
     );
+    return data;
+  },
+
+  async getForecast(months = 3, historyMonths = 3, safetyBufferPercent = 10) {
+    const { data } = await httpClient.get<BudgetForecastDto>("/Budgets/forecast", {
+      params: { months, historyMonths, safetyBufferPercent }
+    });
     return data;
   }
 };

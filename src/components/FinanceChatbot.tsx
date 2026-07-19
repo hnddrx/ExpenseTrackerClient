@@ -4,16 +4,13 @@ import SmartToyRoundedIcon from "@mui/icons-material/SmartToyRounded";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
-import Dialog from "@mui/material/Dialog";
-import DialogContent from "@mui/material/DialogContent";
 import IconButton from "@mui/material/IconButton";
 import Paper from "@mui/material/Paper";
+import Popover from "@mui/material/Popover";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import useMediaQuery from "@mui/material/useMediaQuery";
-import { useTheme } from "@mui/material/styles";
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent, type MouseEvent } from "react";
 import { useNavigate } from "react-router-dom";
 
 type ChatMessage = {
@@ -99,7 +96,7 @@ function getAssistantReply(message: string): Omit<ChatMessage, "id" | "role"> {
 }
 
 export function FinanceChatbot() {
-  const [open, setOpen] = useState(false);
+  const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -109,8 +106,6 @@ export function FinanceChatbot() {
     }
   ]);
   const navigate = useNavigate();
-  const theme = useTheme();
-  const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
   const nextId = useMemo(() => Math.max(...messages.map((item) => item.id), 0) + 1, [messages]);
 
   const sendMessage = (rawMessage: string) => {
@@ -131,11 +126,15 @@ export function FinanceChatbot() {
     sendMessage(input);
   };
 
+  const open = Boolean(anchorEl);
+  const handleOpen = (event: MouseEvent<HTMLElement>) => setAnchorEl(event.currentTarget);
+  const close = () => setAnchorEl(null);
+
   return (
     <>
       <IconButton
         aria-label="Open finance assistant"
-        onClick={() => setOpen(true)}
+        onClick={handleOpen}
         sx={{
           position: "fixed",
           right: { xs: 16, sm: 24 },
@@ -152,84 +151,97 @@ export function FinanceChatbot() {
         <SmartToyRoundedIcon />
       </IconButton>
 
-      <Dialog
+      <Popover
         open={open}
-        onClose={() => setOpen(false)}
-        fullScreen={fullScreen}
-        fullWidth
-        maxWidth="sm"
-        slotProps={{ paper: { sx: { height: { sm: 650 }, maxHeight: { sm: "82vh" } } } }}
+        anchorEl={anchorEl}
+        onClose={close}
+        anchorOrigin={{ vertical: "top", horizontal: "right" }}
+        transformOrigin={{ vertical: "bottom", horizontal: "right" }}
+        slotProps={{
+          paper: {
+            sx: {
+              width: { xs: "calc(100vw - 24px)", sm: 410 },
+              height: { xs: "min(620px, calc(100vh - 132px))", sm: 640 },
+              maxHeight: "calc(100vh - 32px)",
+              border: 1,
+              borderColor: "divider",
+              overflow: "hidden"
+            }
+          }
+        }}
       >
-        <Stack direction="row" alignItems="center" spacing={1.25} sx={{ px: 2.25, py: 1.75, borderBottom: 1, borderColor: "divider" }}>
-          <Box sx={{ width: 40, height: 40, borderRadius: 2.5, display: "grid", placeItems: "center", bgcolor: "primary.main", color: "primary.contrastText" }}>
-            <SmartToyRoundedIcon />
+        <Stack sx={{ height: "100%", minHeight: 0 }}>
+          <Stack direction="row" alignItems="center" spacing={1.25} sx={{ px: 2.25, py: 1.75, borderBottom: 1, borderColor: "divider" }}>
+            <Box sx={{ width: 40, height: 40, borderRadius: 2.5, display: "grid", placeItems: "center", bgcolor: "primary.main", color: "primary.contrastText" }}>
+              <SmartToyRoundedIcon />
+            </Box>
+            <Box sx={{ flex: 1 }}>
+              <Typography fontWeight={900}>Finance Assistant</Typography>
+              <Typography variant="caption" color="text.secondary">Connected to the assistant button</Typography>
+            </Box>
+            <IconButton onClick={close} aria-label="Close assistant">
+              <CloseRoundedIcon />
+            </IconButton>
+          </Stack>
+
+          <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+            <Box sx={{ flex: 1, overflowY: "auto", p: 2, bgcolor: "background.default" }}>
+              <Stack spacing={1.5}>
+                {messages.map((message) => (
+                  <Stack key={message.id} alignItems={message.role === "user" ? "flex-end" : "flex-start"}>
+                    <Paper
+                      variant="outlined"
+                      sx={{
+                        maxWidth: "86%",
+                        px: 1.75,
+                        py: 1.25,
+                        borderRadius: 3,
+                        bgcolor: message.role === "user" ? "primary.main" : "background.paper",
+                        color: message.role === "user" ? "primary.contrastText" : "text.primary"
+                      }}
+                    >
+                      <Typography variant="body2">{message.text}</Typography>
+                      {message.route && (
+                        <Button
+                          size="small"
+                          variant={message.role === "user" ? "outlined" : "text"}
+                          sx={{ mt: 0.75, px: 0 }}
+                          onClick={() => {
+                            navigate(message.route!);
+                            close();
+                          }}
+                        >
+                          {message.routeLabel}
+                        </Button>
+                      )}
+                    </Paper>
+                  </Stack>
+                ))}
+              </Stack>
+            </Box>
+
+            <Box sx={{ p: 1.75, borderTop: 1, borderColor: "divider", bgcolor: "background.paper" }}>
+              <Stack direction="row" spacing={0.75} sx={{ mb: 1.25, overflowX: "auto", pb: 0.5 }}>
+                {quickPrompts.map((prompt) => (
+                  <Chip key={prompt} label={prompt} clickable onClick={() => sendMessage(prompt)} sx={{ flexShrink: 0 }} />
+                ))}
+              </Stack>
+              <Stack component="form" direction="row" spacing={1} onSubmit={handleSubmit}>
+                <TextField
+                  value={input}
+                  onChange={(event) => setInput(event.target.value)}
+                  placeholder="Ask about the app..."
+                  fullWidth
+                  autoComplete="off"
+                />
+                <IconButton type="submit" color="primary" disabled={!input.trim()} aria-label="Send message">
+                  <SendRoundedIcon />
+                </IconButton>
+              </Stack>
+            </Box>
           </Box>
-          <Box sx={{ flex: 1 }}>
-            <Typography fontWeight={900}>Finance Assistant</Typography>
-            <Typography variant="caption" color="text.secondary">App guidance and finance workflow help</Typography>
-          </Box>
-          <IconButton onClick={() => setOpen(false)} aria-label="Close assistant">
-            <CloseRoundedIcon />
-          </IconButton>
         </Stack>
-
-        <DialogContent sx={{ p: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
-          <Box sx={{ flex: 1, overflowY: "auto", p: 2, bgcolor: "background.default" }}>
-            <Stack spacing={1.5}>
-              {messages.map((message) => (
-                <Stack key={message.id} alignItems={message.role === "user" ? "flex-end" : "flex-start"}>
-                  <Paper
-                    variant="outlined"
-                    sx={{
-                      maxWidth: "86%",
-                      px: 1.75,
-                      py: 1.25,
-                      borderRadius: 3,
-                      bgcolor: message.role === "user" ? "primary.main" : "background.paper",
-                      color: message.role === "user" ? "primary.contrastText" : "text.primary"
-                    }}
-                  >
-                    <Typography variant="body2">{message.text}</Typography>
-                    {message.route && (
-                      <Button
-                        size="small"
-                        variant={message.role === "user" ? "outlined" : "text"}
-                        sx={{ mt: 0.75, px: 0 }}
-                        onClick={() => {
-                          navigate(message.route!);
-                          setOpen(false);
-                        }}
-                      >
-                        {message.routeLabel}
-                      </Button>
-                    )}
-                  </Paper>
-                </Stack>
-              ))}
-            </Stack>
-          </Box>
-
-          <Box sx={{ p: 1.75, borderTop: 1, borderColor: "divider" }}>
-            <Stack direction="row" spacing={0.75} sx={{ mb: 1.25, overflowX: "auto", pb: 0.5 }}>
-              {quickPrompts.map((prompt) => (
-                <Chip key={prompt} label={prompt} clickable onClick={() => sendMessage(prompt)} sx={{ flexShrink: 0 }} />
-              ))}
-            </Stack>
-            <Stack component="form" direction="row" spacing={1} onSubmit={handleSubmit}>
-              <TextField
-                value={input}
-                onChange={(event) => setInput(event.target.value)}
-                placeholder="Ask about the app..."
-                fullWidth
-                autoComplete="off"
-              />
-              <IconButton type="submit" color="primary" disabled={!input.trim()} aria-label="Send message">
-                <SendRoundedIcon />
-              </IconButton>
-            </Stack>
-          </Box>
-        </DialogContent>
-      </Dialog>
+      </Popover>
     </>
   );
 }

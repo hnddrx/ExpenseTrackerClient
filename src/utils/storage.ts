@@ -2,7 +2,7 @@ import type { PaletteMode } from "@mui/material";
 import type { AuthUser } from "../types/auth";
 
 const namespace = "expense-tracker";
-const authTokenKey = `${namespace}:auth-token`;
+const legacyAuthTokenKey = `${namespace}:auth-token`;
 const activeUserScopeKey = `${namespace}:active-user-scope`;
 const guestThemeModeKey = `${namespace}:guest:theme-mode`;
 
@@ -80,16 +80,8 @@ export function removeUserScopedItem(key: string, identity?: UserStorageIdentity
   }
 }
 
-export function getStoredToken() {
-  return localStorage.getItem(authTokenKey);
-}
-
-export function setStoredToken(token: string) {
-  localStorage.setItem(authTokenKey, token);
-}
-
-export function clearStoredToken() {
-  localStorage.removeItem(authTokenKey);
+export function clearLegacyStoredAuthToken() {
+  localStorage.removeItem(legacyAuthTokenKey);
 }
 
 export function getStoredThemeMode(identity?: UserStorageIdentity): PaletteMode {

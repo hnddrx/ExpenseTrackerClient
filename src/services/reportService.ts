@@ -6,6 +6,7 @@ import type {
   CategoryComparisonDto,
   DailySpendingDto,
   FinancialStatisticsDto,
+  ExpenseCalendarDto,
   LargestTransactionDto,
   MonthlyReportDto,
   TopCategoryDto,
@@ -54,6 +55,14 @@ export const reportService = {
   async getCalendar(year: number, month: number) {
     const { data } = await httpClient.get<CalendarSpendingDto[]>(
       "/Reports/calendar",
+      { params: { year, month } }
+    );
+    return data;
+  },
+
+  async getExpenseCalendar(year: number, month: number) {
+    const { data } = await httpClient.get<ExpenseCalendarDto>(
+      "/Reports/expense-calendar",
       { params: { year, month } }
     );
     return data;

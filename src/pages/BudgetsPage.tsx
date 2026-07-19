@@ -8,7 +8,6 @@ import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
-import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
@@ -32,6 +31,7 @@ import Typography from "@mui/material/Typography";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Controller, useForm } from "react-hook-form";
 import {
   Bar,
@@ -43,7 +43,9 @@ import {
   YAxis
 } from "recharts";
 import { z } from "zod";
+import { CategoryIcon } from "../components/CategoryIcon";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ContextualDialog } from "../components/ContextualDialog";
 import { MetricCard } from "../components/MetricCard";
 import { MonetaryField } from "../components/MonetaryField";
 import { EmptyState, ErrorState, LoadingState } from "../components/QueryState";
@@ -54,8 +56,10 @@ import { TableToolbar } from "../components/TableToolbar";
 import { accountService } from "../services/accountService";
 import { budgetService } from "../services/budgetService";
 import { categoryService } from "../services/categoryService";
+import { recurringTransactionService } from "../services/recurringTransactionService";
 import type { BudgetDto } from "../types/budget";
 import type { CategoryDto } from "../types/category";
+import { TransactionType } from "../types/transaction";
 import {
   currentYear,
   monthOptions,
@@ -159,7 +163,7 @@ function BudgetDialog({
   }, [categories, initialValue, open, reset]);
 
   return (
-    <Dialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
+    <ContextualDialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
       <DialogTitle>
         {isEditing ? "Edit Budget" : initialValue ? "Duplicate Budget" : "New Budget"}
       </DialogTitle>
@@ -262,7 +266,7 @@ function BudgetDialog({
           {isSubmitting ? "Saving" : "Save"}
         </Button>
       </DialogActions>
-    </Dialog>
+    </ContextualDialog>
   );
 }
 
@@ -340,6 +344,7 @@ function getSpendingStatusColor(status: string) {
 
 export function BudgetsPage() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingBudget, setEditingBudget] = useState<BudgetDto | null>(null);
   const [dialogInitialValue, setDialogInitialValue] =
@@ -368,6 +373,11 @@ export function BudgetsPage() {
   const accountsQuery = useQuery({
     queryKey: ["accounts"],
     queryFn: accountService.getAccounts
+  });
+  const recurringQuery = useQuery({
+    queryKey: ["recurring-transactions"],
+    queryFn: recurringTransactionService.getRecurringTransactions,
+    retry: false
   });
   const summaryQuery = useQuery({
     queryKey: ["budgets", "summary", selectedYear, selectedMonth],
@@ -412,6 +422,21 @@ export function BudgetsPage() {
     () => new Map((summaryQuery.data ?? []).map((summary) => [summary.budgetId, summary])),
     [summaryQuery.data]
   );
+
+  const recurringByCategoryId = useMemo(() => {
+    const result = new Map<number, { count: number; amount: number }>();
+
+    for (const item of recurringQuery.data ?? []) {
+      if (!item.isActive || item.type !== TransactionType.Expense) continue;
+      const current = result.get(item.categoryId) ?? { count: 0, amount: 0 };
+      result.set(item.categoryId, {
+        count: current.count + 1,
+        amount: current.amount + item.amount
+      });
+    }
+
+    return result;
+  }, [recurringQuery.data]);
 
   const budgets = useMemo(() => {
     const searchValue = search.trim().toLowerCase();
@@ -524,6 +549,7 @@ export function BudgetsPage() {
     void budgetsQuery.refetch();
     void categoriesQuery.refetch();
     void accountsQuery.refetch();
+    void recurringQuery.refetch();
     void summaryQuery.refetch();
     void alertsQuery.refetch();
     void budgetVsActualQuery.refetch();
@@ -968,6 +994,7 @@ export function BudgetsPage() {
               budgetsQuery.isFetching ||
               categoriesQuery.isFetching ||
               accountsQuery.isFetching ||
+              recurringQuery.isFetching ||
               summaryQuery.isFetching ||
               alertsQuery.isFetching ||
               budgetVsActualQuery.isFetching
@@ -986,7 +1013,7 @@ export function BudgetsPage() {
           />
         ) : (
           <>
-            <Box sx={{ overflowX: "auto" }}>
+            <Box className="responsive-table-shell" sx={{ overflowX: "auto" }}>
               <Table className="mobile-card-table">
                 <TableHead>
                   <TableRow>
@@ -1002,6 +1029,7 @@ export function BudgetsPage() {
                     <SortableTableCell sortKey="used" activeKey={sortKey} direction={sortDirection} onSort={handleSort}>
                       Utilization
                     </SortableTableCell>
+                    <TableCell>Recurring commitment</TableCell>
                     <TableCell>Spending Status</TableCell>
                     <TableCell align="right">Actions</TableCell>
                   </TableRow>
@@ -1020,23 +1048,28 @@ export function BudgetsPage() {
 
                     return (
                       <TableRow key={budget.id} hover>
-                        <TableCell data-label="Category">
+                        <TableCell data-label="Category" data-mobile="primary">
                           <Stack direction="row" spacing={1.25} alignItems="center">
                             <Box
                               sx={{
-                                width: 16,
-                                height: 16,
-                                borderRadius: 0.75,
-                                bgcolor: budget.color,
+                                width: 36,
+                                height: 36,
+                                display: "grid",
+                                placeItems: "center",
+                                borderRadius: 2,
+                                color: budget.color,
+                                bgcolor: `${budget.color}18`,
                                 border: 1,
                                 borderColor: "divider"
                               }}
-                            />
+                            >
+                              <CategoryIcon name={budget.icon} fontSize="small" />
+                            </Box>
                             <Typography fontWeight={800}>{budget.category}</Typography>
                           </Stack>
                         </TableCell>
                         <TableCell data-label="Period">{formatMonth(budget.year, budget.month)}</TableCell>
-                        <TableCell data-label="Budget" align="right" sx={{ fontWeight: 900 }}>
+                        <TableCell data-label="Budget" data-mobile="amount" align="right" sx={{ fontWeight: 900 }}>
                           {formatCurrency(budget.amount)}
                         </TableCell>
                         <TableCell data-label="Utilization" sx={{ minWidth: 190 }}>
@@ -1054,6 +1087,27 @@ export function BudgetsPage() {
                             </Typography>
                           </Stack>
                         </TableCell>
+                        <TableCell data-label="Recurring commitment">
+                          {recurringByCategoryId.has(budget.categoryId) ? (
+                            <Button
+                              size="small"
+                              variant="text"
+                              onClick={() => navigate(`/recurring-transactions?categoryId=${budget.categoryId}`)}
+                              sx={{ px: 0, minWidth: 0, justifyContent: "flex-start", textAlign: "left" }}
+                            >
+                              <Stack alignItems="flex-start">
+                                <Typography variant="body2" fontWeight={850}>
+                                  {formatCurrency(recurringByCategoryId.get(budget.categoryId)?.amount ?? 0)} / month
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary">
+                                  {recurringByCategoryId.get(budget.categoryId)?.count ?? 0} active schedule(s)
+                                </Typography>
+                              </Stack>
+                            </Button>
+                          ) : (
+                            <Typography variant="body2" color="text.secondary">None</Typography>
+                          )}
+                        </TableCell>
                         <TableCell data-label="Spending Status">
                           <Chip
                             size="small"
@@ -1062,7 +1116,7 @@ export function BudgetsPage() {
                             variant="outlined"
                           />
                         </TableCell>
-                        <TableCell data-label="Actions" align="right">
+                        <TableCell data-label="Actions" data-mobile="actions" align="right">
                           <Tooltip title="Duplicate budget">
                             <IconButton
                               aria-label={`Duplicate ${budget.category} budget`}

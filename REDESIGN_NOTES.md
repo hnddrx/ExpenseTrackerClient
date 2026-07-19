@@ -13,9 +13,14 @@
 - Added route-level lazy loading and production chunk splitting for faster initial loading.
 - Fixed the account details transaction count display interpolation issue.
 
-## API safety
+## Phase 1 Security API integration
 
-The files under `src/api` and `src/services` were not modified. Existing request contracts and backend endpoints remain unchanged.
+- Connected the `/api/v1` routes for Google/mobile authentication, password recovery, notifications, consolidated audit trails, budget forecasting, and the detailed expense calendar.
+- Replaced the browser-stored access token with an in-memory access token and rotating HTTP-only refresh-cookie session.
+- Added automatic protected-request retry after a successful browser-session refresh and server-side logout through `/Auth/web/logout`.
+- Added the required web-client header and same-origin Vite proxy used by the API's secure browser-session endpoints.
+- Added view-first calendar transaction details: calendar links are read-only until **Edit Transaction** is selected.
+- Added direct category budget creation and adjustment inside Budget Forecast.
 
 ## Verification
 
@@ -34,7 +39,7 @@ npm run build
 - Added a floating finance/navigation chatbot with quick prompts and deep links.
 - Added profile photo upload, preview, replacement, and removal using browser-local storage.
 - Converted primary data tables into labeled card layouts on mobile screens.
-- Existing files under `src/services` and `src/api` were not changed.
+- Preserved the newer account, transaction, budget, onboarding, and PWA enhancements while updating the API integration layer.
 
 ## Chibi Assistant, Mobile, and PWA Update
 

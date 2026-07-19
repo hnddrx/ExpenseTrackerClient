@@ -6,7 +6,6 @@ import TuneRoundedIcon from "@mui/icons-material/TuneRounded";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
-import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
@@ -44,6 +43,7 @@ import {
   XAxis,
   YAxis
 } from "recharts";
+import { ContextualDialog } from "../components/ContextualDialog";
 import { MetricCard } from "../components/MetricCard";
 import { EmptyState, ErrorState, LoadingState } from "../components/QueryState";
 import { PageHeader } from "../components/PageHeader";
@@ -325,10 +325,10 @@ export function ReportsPage() {
                 <TableBody>{pageRows.map((transaction) => (
                   <TableRow key={transaction.id} hover>
                     <TableCell data-label="Date">{formatDate(transaction.date)}</TableCell>
-                    <TableCell data-label="Category">{transaction.category}</TableCell>
-                    <TableCell data-label="Type"><Chip size="small" color={transaction.type === TransactionType.Income ? "success" : "error"} variant="outlined" label={transaction.type === TransactionType.Income ? "Income" : "Expense"} /></TableCell>
-                    <TableCell data-label="Notes">{transaction.notes || "-"}</TableCell>
-                    <TableCell data-label="Amount" align="right" sx={{ fontWeight: 900 }}>{formatCurrency(transaction.amount)}</TableCell>
+                    <TableCell data-label="Category" data-mobile="primary">{transaction.category}</TableCell>
+                    <TableCell data-label="Type" data-mobile="hide"><Chip size="small" color={transaction.type === TransactionType.Income ? "success" : "error"} variant="outlined" label={transaction.type === TransactionType.Income ? "Income" : "Expense"} /></TableCell>
+                    <TableCell data-label="Notes" data-mobile={transaction.notes ? undefined : "hide"}>{transaction.notes || "-"}</TableCell>
+                    <TableCell data-label="Amount" data-mobile="amount" align="right" sx={{ fontWeight: 900 }}>{formatCurrency(transaction.amount)}</TableCell>
                   </TableRow>
                 ))}</TableBody>
               </Table>
@@ -338,7 +338,7 @@ export function ReportsPage() {
         </SectionCard>
       </Box>
 
-      <Dialog open={customizeOpen} onClose={() => setCustomizeOpen(false)} fullWidth maxWidth="sm">
+      <ContextualDialog open={customizeOpen} onClose={() => setCustomizeOpen(false)} fullWidth maxWidth="sm">
         <DialogTitle>Customize report charts</DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Add or remove charts and choose the visualization used for each report section. Your layout is saved in this browser.</Typography>
@@ -350,7 +350,7 @@ export function ReportsPage() {
           ))}</Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2.5 }}><Button startIcon={<RestartAltRoundedIcon />} onClick={() => setChartConfig(defaultChartConfig)}>Reset</Button><Button variant="contained" onClick={() => setCustomizeOpen(false)}>Done</Button></DialogActions>
-      </Dialog>
+      </ContextualDialog>
 
       <Menu anchorEl={exportAnchor} open={Boolean(exportAnchor)} onClose={() => setExportAnchor(null)} slotProps={{ paper: { sx: { minWidth: 210, mt: 1 } } }}>
         <MenuItem onClick={() => exportReport("csv")}>Export to CSV</MenuItem>

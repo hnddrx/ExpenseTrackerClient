@@ -8,7 +8,6 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
-import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
@@ -36,6 +35,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ContextualDialog } from "../components/ContextualDialog";
 import { MetricCard } from "../components/MetricCard";
 import { MonetaryField } from "../components/MonetaryField";
 import { EmptyState, ErrorState, LoadingState } from "../components/QueryState";
@@ -145,7 +145,7 @@ function AccountDialog({
   }, [initialValue, open, reset]);
 
   return (
-    <Dialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
+    <ContextualDialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
       <DialogTitle>{isEditing ? "Edit Account" : "New Account"}</DialogTitle>
       <DialogContent>
         <Stack
@@ -295,7 +295,7 @@ function AccountDialog({
           {isSubmitting ? "Saving" : "Save"}
         </Button>
       </DialogActions>
-    </Dialog>
+    </ContextualDialog>
   );
 }
 
@@ -315,7 +315,7 @@ function AccountDetailsDialog({
   onClose
 }: AccountDetailsDialogProps) {
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="md">
+    <ContextualDialog open={open} onClose={onClose} fullWidth maxWidth="md">
       <DialogTitle>Account Details</DialogTitle>
       <DialogContent>
         {isLoading && <LoadingState label="Loading account" />}
@@ -341,8 +341,8 @@ function AccountDetailsDialog({
               {account.recentTransfers.length === 0 ? (
                 <EmptyState title="No recent transfers" />
               ) : (
-                <Box sx={{ overflowX: "auto" }}>
-                  <Table size="small">
+                <Box className="responsive-table-shell" sx={{ overflowX: "auto" }}>
+                  <Table size="small" className="mobile-card-table">
                     <TableHead>
                       <TableRow>
                         <TableCell>Date</TableCell>
@@ -355,13 +355,13 @@ function AccountDetailsDialog({
                     <TableBody>
                       {account.recentTransfers.map((transfer) => (
                         <TableRow key={transfer.transferId} hover>
-                          <TableCell>{formatDate(transfer.transferDate)}</TableCell>
-                          <TableCell>{transfer.direction}</TableCell>
-                          <TableCell>{transfer.otherAccount}</TableCell>
-                          <TableCell align="right" sx={{ fontWeight: 800 }}>
+                          <TableCell data-label="Date">{formatDate(transfer.transferDate)}</TableCell>
+                          <TableCell data-label="Direction">{transfer.direction}</TableCell>
+                          <TableCell data-label="Other account" data-mobile="primary">{transfer.otherAccount}</TableCell>
+                          <TableCell data-label="Amount" data-mobile="amount" align="right" sx={{ fontWeight: 800 }}>
                             {formatCurrency(transfer.amount)}
                           </TableCell>
-                          <TableCell>{transfer.notes || "-"}</TableCell>
+                          <TableCell data-label="Notes">{transfer.notes || "No notes"}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -375,7 +375,7 @@ function AccountDetailsDialog({
       <DialogActions sx={{ px: 3, pb: 2.5 }}>
         <Button onClick={onClose}>Close</Button>
       </DialogActions>
-    </Dialog>
+    </ContextualDialog>
   );
 }
 
@@ -456,10 +456,7 @@ export function AccountsPage() {
 
   const saveMutation = useMutation({
     mutationFn: (values: AccountFormValues) => {
-      console.log("Editing account:", editingAccount);
       if (editingAccount) {
-        console.log("Updating account:", editingAccount.id, values);
-        console.log("Account Service:", accountService);
         return accountService.updateAccount(editingAccount.id, {
           name: values.name,
           type: values.type as AccountType,
@@ -524,7 +521,6 @@ export function AccountsPage() {
   };
 
   const openEdit = (account: AccountDto) => {
-    console.log("Editing account:", account);
     setEditingAccount(account);
     setDialogInitialValue(toAccountFormValues(account));
     setFormError(null);
@@ -631,7 +627,7 @@ export function AccountsPage() {
           />
         ) : (
           <>
-            <Box sx={{ overflowX: "auto" }}>
+            <Box className="responsive-table-shell" sx={{ overflowX: "auto" }}>
               <Table className="mobile-card-table">
                 <TableHead>
                   <TableRow>
@@ -662,7 +658,7 @@ export function AccountsPage() {
                 <TableBody>
                   {pageRows.map((account) => (
                     <TableRow key={account.id} hover>
-                      <TableCell data-label="Name">
+                      <TableCell data-label="Name" data-mobile="primary">
                         <Stack direction="row" spacing={1.25} alignItems="center">
                           <Box
                             sx={{
@@ -680,7 +676,7 @@ export function AccountsPage() {
                       <TableCell data-label="Type">{getAccountTypeLabel(account.type)}</TableCell>
                       <TableCell data-label="Currency">{account.currency}</TableCell>
                       <TableCell data-label="Opening" align="right">{formatCurrency(account.openingBalance)}</TableCell>
-                      <TableCell data-label="Current" align="right" sx={{ fontWeight: 900 }}>
+                      <TableCell data-label="Current" data-mobile="amount" align="right" sx={{ fontWeight: 900 }}>
                         {formatCurrency(account.currentBalance)}
                       </TableCell>
                       <TableCell data-label="Transactions" align="right">{account.transactionCount}</TableCell>
@@ -692,7 +688,7 @@ export function AccountsPage() {
                           variant="outlined"
                         />
                       </TableCell>
-                      <TableCell data-label="Actions" align="right">
+                      <TableCell data-label="Actions" data-mobile="actions" align="right">
                         <Tooltip title="View account">
                           <IconButton
                             aria-label={`View ${account.name}`}

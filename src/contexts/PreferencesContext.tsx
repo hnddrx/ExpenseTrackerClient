@@ -28,10 +28,16 @@ export type CurrencyOption = {
 };
 
 export type DashboardWidgetKey =
+  | "balanceOverview"
+  | "quickActions"
+  | "metrics"
   | "budgetPulse"
   | "upcomingPayments"
   | "goalProgress"
-  | "recentActivity";
+  | "cashFlow"
+  | "categoryBreakdown"
+  | "recentActivity"
+  | "smartSnapshot";
 
 export type DashboardWidgetPreferences = Record<DashboardWidgetKey, boolean>;
 
@@ -57,11 +63,17 @@ const keys = {
   dashboardWidgets: "dashboard-widgets"
 } as const;
 
-const defaultDashboardWidgets: DashboardWidgetPreferences = {
+export const defaultDashboardWidgets: DashboardWidgetPreferences = {
+  balanceOverview: true,
+  quickActions: true,
+  metrics: true,
   budgetPulse: true,
   upcomingPayments: true,
-  goalProgress: true,
-  recentActivity: true
+  goalProgress: false,
+  cashFlow: true,
+  categoryBreakdown: true,
+  recentActivity: true,
+  smartSnapshot: false
 };
 
 function readCurrency(identity?: UserStorageIdentity): CurrencyCode {
@@ -104,6 +116,7 @@ type PreferencesContextValue = {
   setShowFinanceAssistant: (show: boolean) => void;
   dashboardWidgets: DashboardWidgetPreferences;
   setDashboardWidget: (key: DashboardWidgetKey, visible: boolean) => void;
+  setDashboardWidgets: (widgets: DashboardWidgetPreferences) => void;
   initializeNewUserPreferences: (email: string, displayName: string) => void;
   resetPreferences: () => void;
 };
@@ -215,6 +228,16 @@ export function PreferencesProvider({ children }: PropsWithChildren) {
     [user, userIdentity]
   );
 
+
+  const setDashboardWidgets = useCallback(
+    (widgets: DashboardWidgetPreferences) => {
+      if (!userIdentity) return;
+      setUserScopedItem(keys.dashboardWidgets, JSON.stringify(widgets), user);
+      setDashboardWidgetsState(widgets);
+    },
+    [user, userIdentity]
+  );
+
   const initializeNewUserPreferences = useCallback(
     (email: string, nextDisplayName: string) => {
       const identity = email.trim().toLowerCase();
@@ -268,6 +291,7 @@ export function PreferencesProvider({ children }: PropsWithChildren) {
       setShowFinanceAssistant,
       dashboardWidgets,
       setDashboardWidget,
+      setDashboardWidgets,
       initializeNewUserPreferences,
       resetPreferences
     }),
@@ -281,6 +305,7 @@ export function PreferencesProvider({ children }: PropsWithChildren) {
       resetPreferences,
       setCurrency,
       setDashboardWidget,
+      setDashboardWidgets,
       setDisplayName,
       setOnboardingCompleted,
       setProfileImage,

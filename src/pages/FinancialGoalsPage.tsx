@@ -8,7 +8,6 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
-import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
@@ -36,6 +35,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ContextualDialog } from "../components/ContextualDialog";
 import { MetricCard } from "../components/MetricCard";
 import { MonetaryField } from "../components/MonetaryField";
 import { EmptyState, ErrorState, LoadingState } from "../components/QueryState";
@@ -208,7 +208,7 @@ function GoalDialog({
   }, [initialValue, open, reset]);
 
   return (
-    <Dialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
+    <ContextualDialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
       <DialogTitle>{isEditing ? "Edit Financial Goal" : "New Financial Goal"}</DialogTitle>
       <DialogContent>
         <Stack
@@ -388,7 +388,7 @@ function GoalDialog({
           {isSubmitting ? "Saving" : "Save"}
         </Button>
       </DialogActions>
-    </Dialog>
+    </ContextualDialog>
   );
 }
 
@@ -431,7 +431,7 @@ function ContributionDialog({
   }, [goal, open, reset]);
 
   return (
-    <Dialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
+    <ContextualDialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
       <DialogTitle>Add Contribution</DialogTitle>
       <DialogContent>
         <Stack
@@ -529,7 +529,7 @@ function ContributionDialog({
           {isSubmitting ? "Saving" : "Save"}
         </Button>
       </DialogActions>
-    </Dialog>
+    </ContextualDialog>
   );
 }
 
@@ -553,7 +553,7 @@ function GoalDetailsDialog({
   onDeleteContribution
 }: GoalDetailsDialogProps) {
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="md">
+    <ContextualDialog open={open} onClose={onClose} fullWidth maxWidth="md">
       <DialogTitle>Goal Details</DialogTitle>
       <DialogContent>
         {isLoading && <LoadingState label="Loading goal" />}
@@ -596,8 +596,8 @@ function GoalDetailsDialog({
               {goal.contributions.length === 0 ? (
                 <EmptyState title="No contributions yet" />
               ) : (
-                <Box sx={{ overflowX: "auto" }}>
-                  <Table size="small">
+                <Box className="responsive-table-shell" sx={{ overflowX: "auto" }}>
+                  <Table size="small" className="mobile-card-table">
                     <TableHead>
                       <TableRow>
                         <TableCell>Date</TableCell>
@@ -610,13 +610,13 @@ function GoalDetailsDialog({
                     <TableBody>
                       {goal.contributions.map((contribution) => (
                         <TableRow key={contribution.id} hover>
-                          <TableCell>{formatDate(contribution.contributionDate)}</TableCell>
-                          <TableCell>{contribution.account || "-"}</TableCell>
-                          <TableCell align="right" sx={{ fontWeight: 800 }}>
+                          <TableCell data-label="Date">{formatDate(contribution.contributionDate)}</TableCell>
+                          <TableCell data-label="Account" data-mobile="primary">{contribution.account || "No account"}</TableCell>
+                          <TableCell data-label="Amount" data-mobile="amount" align="right" sx={{ fontWeight: 800 }}>
                             {formatCurrency(contribution.amount)}
                           </TableCell>
-                          <TableCell>{contribution.notes || "-"}</TableCell>
-                          <TableCell align="right">
+                          <TableCell data-label="Notes">{contribution.notes || "No notes"}</TableCell>
+                          <TableCell data-label="Actions" data-mobile="actions" align="right">
                             <Tooltip title="Delete contribution">
                               <IconButton
                                 aria-label={`Delete contribution ${contribution.id}`}
@@ -640,7 +640,7 @@ function GoalDetailsDialog({
       <DialogActions sx={{ px: 3, pb: 2.5 }}>
         <Button onClick={onClose}>Close</Button>
       </DialogActions>
-    </Dialog>
+    </ContextualDialog>
   );
 }
 
@@ -924,7 +924,7 @@ export function FinancialGoalsPage() {
           />
         ) : (
           <>
-            <Box sx={{ overflowX: "auto" }}>
+            <Box className="responsive-table-shell" sx={{ overflowX: "auto" }}>
               <Table className="mobile-card-table">
                 <TableHead>
                   <TableRow>
@@ -952,7 +952,7 @@ export function FinancialGoalsPage() {
                 <TableBody>
                   {pageRows.map((goal) => (
                     <TableRow key={goal.id} hover>
-                      <TableCell data-label="Goal">
+                      <TableCell data-label="Goal" data-mobile="primary">
                         <Stack direction="row" spacing={1.25} alignItems="center">
                           <Box
                             sx={{
@@ -985,7 +985,7 @@ export function FinancialGoalsPage() {
                       </TableCell>
                       <TableCell data-label="Target Date">{goal.targetDate ? formatDate(goal.targetDate) : "-"}</TableCell>
                       <TableCell data-label="Target" align="right">{formatCurrency(goal.targetAmount)}</TableCell>
-                      <TableCell data-label="Saved" align="right" sx={{ fontWeight: 900 }}>
+                      <TableCell data-label="Saved" data-mobile="amount" align="right" sx={{ fontWeight: 900 }}>
                         {formatCurrency(goal.savedAmount)}
                       </TableCell>
                       <TableCell data-label="Progress" sx={{ minWidth: 180 }}>
@@ -1000,7 +1000,7 @@ export function FinancialGoalsPage() {
                           </Typography>
                         </Stack>
                       </TableCell>
-                      <TableCell data-label="Actions" align="right">
+                      <TableCell data-label="Actions" data-mobile="actions" align="right">
                         <Tooltip title="View goal">
                           <IconButton
                             aria-label={`View ${goal.name}`}

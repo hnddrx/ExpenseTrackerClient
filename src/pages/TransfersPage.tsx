@@ -5,7 +5,6 @@ import EditIcon from "@mui/icons-material/Edit";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
@@ -33,6 +32,7 @@ import { useSearchParams } from "react-router-dom";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ContextualDialog } from "../components/ContextualDialog";
 import { MonetaryField } from "../components/MonetaryField";
 import { EmptyState, ErrorState, LoadingState } from "../components/QueryState";
 import { PageHeader } from "../components/PageHeader";
@@ -149,7 +149,7 @@ function TransferDialog({
   }, [accounts, initialValue, open, reset]);
 
   return (
-    <Dialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
+    <ContextualDialog open={open} onClose={isSubmitting ? undefined : onClose} fullWidth maxWidth="sm">
       <DialogTitle>{isEditing ? "Edit Transfer" : "New Transfer"}</DialogTitle>
       <DialogContent>
         <Stack
@@ -257,7 +257,7 @@ function TransferDialog({
           {isSubmitting ? "Saving" : "Save"}
         </Button>
       </DialogActions>
-    </Dialog>
+    </ContextualDialog>
   );
 }
 
@@ -446,7 +446,7 @@ export function TransfersPage() {
           />
         ) : (
           <>
-            <Box sx={{ overflowX: "auto" }}>
+            <Box className="responsive-table-shell" sx={{ overflowX: "auto" }}>
               <Table className="mobile-card-table">
                 <TableHead>
                   <TableRow>
@@ -470,13 +470,13 @@ export function TransfersPage() {
                   {pageRows.map((transfer) => (
                     <TableRow key={transfer.id} hover>
                       <TableCell data-label="Date">{formatDate(transfer.transferDate)}</TableCell>
-                      <TableCell data-label="From">
+                      <TableCell data-label="From" data-mobile="primary">
                         <Typography fontWeight={800}>{transfer.fromAccount}</Typography>
                       </TableCell>
                       <TableCell data-label="To">
                         <Typography fontWeight={800}>{transfer.toAccount}</Typography>
                       </TableCell>
-                      <TableCell data-label="Amount" align="right" sx={{ fontWeight: 900 }}>
+                      <TableCell data-label="Amount" data-mobile="amount" align="right" sx={{ fontWeight: 900 }}>
                         {formatCurrency(transfer.amount)}
                       </TableCell>
                       <TableCell data-label="Notes" sx={{ maxWidth: 320 }}>
@@ -484,7 +484,7 @@ export function TransfersPage() {
                           {transfer.notes || "-"}
                         </Typography>
                       </TableCell>
-                      <TableCell data-label="Actions" align="right">
+                      <TableCell data-label="Actions" data-mobile="actions" align="right">
                         <Tooltip title="Duplicate transfer">
                           <IconButton
                             aria-label={`Duplicate transfer ${transfer.id}`}

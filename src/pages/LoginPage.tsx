@@ -1,16 +1,19 @@
 import LoginIcon from "@mui/icons-material/Login";
+import PhoneIphoneRoundedIcon from "@mui/icons-material/PhoneIphoneRounded";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
+import Divider from "@mui/material/Divider";
 import Link from "@mui/material/Link";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { useAuth } from "../hooks/useAuth";
+import { GoogleSignInButton } from "../components/GoogleSignInButton";
 import { getApiErrorMessage } from "../utils/formatters";
 
 const loginSchema = z.object({
@@ -22,7 +25,7 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
   const [serverMessage, setServerMessage] = useState<string | null>(null);
-  const { login } = useAuth();
+  const { login, googleSignIn } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: { pathname?: string } } | null)?.from
@@ -50,6 +53,18 @@ export function LoginPage() {
       setServerMessage(getApiErrorMessage(error));
     }
   });
+
+  const handleGoogleCredential = useCallback(async (credential: string) => {
+    setServerMessage(null);
+
+    try {
+      await googleSignIn(credential);
+      navigate(from ?? "/dashboard", { replace: true });
+    } catch (error) {
+      setServerMessage(getApiErrorMessage(error));
+      throw error;
+    }
+  }, [from, googleSignIn, navigate]);
 
   return (
     <Stack component="form" spacing={2.5} onSubmit={onSubmit}>
@@ -95,6 +110,12 @@ export function LoginPage() {
         )}
       />
 
+      <Stack direction="row" justifyContent="flex-end">
+        <Link component={RouterLink} to="/forgot-password" fontWeight={750}>
+          Forgot password?
+        </Link>
+      </Stack>
+
       <Button
         type="submit"
         variant="contained"
@@ -103,6 +124,18 @@ export function LoginPage() {
         disabled={isSubmitting}
       >
         {isSubmitting ? "Signing in" : "Login"}
+      </Button>
+
+      <Divider>or</Divider>
+      <GoogleSignInButton onCredential={handleGoogleCredential} />
+      <Button
+        component={RouterLink}
+        to="/mobile-auth"
+        variant="outlined"
+        size="large"
+        startIcon={<PhoneIphoneRoundedIcon />}
+      >
+        Continue with mobile
       </Button>
 
       <Typography variant="body2" color="text.secondary">
