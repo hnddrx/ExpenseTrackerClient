@@ -32,6 +32,7 @@ import Typography from "@mui/material/Typography";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -381,6 +382,7 @@ function AccountDetailsDialog({
 
 export function AccountsPage() {
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<AccountDto | null>(null);
   const [dialogInitialValue, setDialogInitialValue] = useState<AccountFormValues | null>(null);
@@ -418,6 +420,21 @@ export function AccountsPage() {
   useEffect(() => {
     setPage(0);
   }, [search]);
+
+  useEffect(() => {
+    if (searchParams.get("new") !== "1") {
+      return;
+    }
+
+    setEditingAccount(null);
+    setDialogInitialValue(null);
+    setFormError(null);
+    setDialogOpen(true);
+
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("new");
+    setSearchParams(nextParams, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const accounts = useMemo(() => {
     const searchValue = search.trim().toLowerCase();

@@ -42,6 +42,7 @@ import { useAuth } from "../hooks/useAuth";
 import { useColorMode } from "../hooks/useColorMode";
 import { usePreferences } from "../hooks/usePreferences";
 import { notificationService } from "../services/notificationService";
+import { preloadRoute } from "../routes/routePreload";
 
 const expandedDrawerWidth = 276;
 const collapsedDrawerWidth = 92;
@@ -72,7 +73,7 @@ export function AppLayout() {
   const navigate = useNavigate();
   const { logout, user } = useAuth();
   const { mode, toggleMode } = useColorMode();
-  const { profileImage, displayName } = usePreferences();
+  const { profileImage, displayName, showFinanceAssistant } = usePreferences();
   const drawerWidth = isCollapsed ? collapsedDrawerWidth : expandedDrawerWidth;
   const activeNavigationItem = getNavigationItem(location.pathname);
   const notificationsQuery = useQuery({
@@ -167,6 +168,9 @@ export function AppLayout() {
                     key={item.path}
                     selected={selected}
                     onClick={() => handleNavigate(item.path)}
+                    onMouseEnter={() => preloadRoute(item.path)}
+                    onFocus={() => preloadRoute(item.path)}
+                    onTouchStart={() => preloadRoute(item.path)}
                     sx={{
                       borderRadius: 2.25,
                       mb: 0.5,
@@ -397,7 +401,7 @@ export function AppLayout() {
       <MobileBottomNavigation onMore={() => setMobileOpen(true)} />
       <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />
       <FloatingCalendar />
-      <FinanceChatbot />
+      {showFinanceAssistant && <FinanceChatbot />}
       <OnboardingWalkthrough />
 
       <Menu

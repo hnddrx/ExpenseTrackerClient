@@ -38,7 +38,7 @@ export function SetupJourney({
     {
       title: "Create an account",
       description: "Add your cash, bank, card, or e-wallet account so every transaction has a source.",
-      path: "/accounts",
+      path: hasAccounts ? "/accounts" : "/accounts?new=1",
       action: hasAccounts ? "View accounts" : "Create account",
       completed: hasAccounts,
       icon: <AccountBalanceWalletRoundedIcon />
@@ -46,7 +46,7 @@ export function SetupJourney({
     {
       title: "Create categories",
       description: "Organize income and expenses into meaningful groups before recording activity.",
-      path: "/categories",
+      path: hasCategories ? "/categories" : "/categories?new=1",
       action: hasCategories ? "View categories" : "Create categories",
       completed: hasCategories,
       blocked: !hasAccounts,

@@ -1,22 +1,26 @@
 import Box from "@mui/material/Box";
-import CircularProgress from "@mui/material/CircularProgress";
+import LinearProgress from "@mui/material/LinearProgress";
 import { Navigate, Outlet } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 
 export function PublicRoute() {
-  const { isAuthenticated, isAuthReady } = useAuth();
-
-  if (!isAuthReady) {
-    return (
-      <Box sx={{ minHeight: "100vh", display: "grid", placeItems: "center" }}>
-        <CircularProgress />
-      </Box>
-    );
-  }
+  const { isAuthenticated, isAuthReady, isSessionRefreshing } = useAuth();
 
   if (isAuthenticated) {
     return <Navigate to="/dashboard" replace />;
   }
 
-  return <Outlet />;
+  return (
+    <>
+      {!isAuthReady && isSessionRefreshing && (
+        <Box
+          aria-label="Checking your session"
+          sx={{ position: "fixed", inset: "0 0 auto", zIndex: (theme) => theme.zIndex.tooltip }}
+        >
+          <LinearProgress />
+        </Box>
+      )}
+      <Outlet />
+    </>
+  );
 }

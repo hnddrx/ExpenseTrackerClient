@@ -132,8 +132,13 @@ export function DashboardPage() {
     queryFn: () => reportService.getMonthlyReport(currentYear)
   });
   const transactionsQuery = useQuery({
-    queryKey: ["transactions"],
-    queryFn: transactionService.getTransactions
+    queryKey: ["transactions", "recent", 6],
+    queryFn: () => transactionService.getPaged({
+      page: 1,
+      pageSize: 6,
+      sortBy: "date",
+      sortDirection: "desc"
+    })
   });
   const accountsQuery = useQuery({
     queryKey: ["accounts"],
@@ -178,10 +183,7 @@ export function DashboardPage() {
     categoriesQuery.error;
 
   const recentTransactions = useMemo(
-    () =>
-      [...(transactionsQuery.data ?? [])]
-        .sort((a, b) => dayjs(b.date).valueOf() - dayjs(a.date).valueOf())
-        .slice(0, 6),
+    () => transactionsQuery.data?.items ?? [],
     [transactionsQuery.data]
   );
 
@@ -256,14 +258,14 @@ export function DashboardPage() {
   const goalSummary = goalSummaryQuery.data;
   const activeAccountCount = (accountsQuery.data ?? []).filter((account) => account.isActive).length;
   const categoryCount = categoriesQuery.data?.length ?? 0;
-  const transactionCount = transactionsQuery.data?.length ?? 0;
+  const transactionCount = summary?.transactionCount ?? 0;
   const hasAccounts = activeAccountCount > 0;
   const hasCategories = categoryCount > 0;
   const canCreateTransaction = hasAccounts && hasCategories;
   const primaryAction = !hasAccounts
-    ? { label: "Create account", path: "/accounts" }
+    ? { label: "Create account", path: "/accounts?new=1" }
     : !hasCategories
-      ? { label: "Create categories", path: "/categories" }
+      ? { label: "Create categories", path: "/categories?new=1" }
       : { label: "Add transaction", path: "/expenses?new=1" };
   const assistantName =
     displayName?.trim().split(/\s+/)[0] ||

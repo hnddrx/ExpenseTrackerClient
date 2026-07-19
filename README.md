@@ -16,6 +16,7 @@ ExpenseTracker Pro .NET 8 API.
 - Notifications and consolidated audit trails
 - Progressive Web App installation, onboarding, and user-scoped preferences
 - Account opening-balance controls, duplicate actions, and budget funding comparison
+- Smart MoMo conversations grounded in the signed-in user's current finance data, with no external AI model
 
 ## Local development (Windows PowerShell)
 

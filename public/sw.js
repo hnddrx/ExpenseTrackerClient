@@ -1,4 +1,4 @@
-const CACHE_NAME = "expense-tracker-shell-v1";
+const CACHE_NAME = "expense-tracker-shell-v2";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -38,13 +38,18 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
-        .then((response) => {
+      fetch(request).then((response) => {
+          if (!response.ok) {
+            return response;
+          }
+
           const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put("/index.html", copy));
-          return response;
+          return caches
+            .open(CACHE_NAME)
+            .then((cache) => cache.put("/index.html", copy))
+            .then(() => response);
         })
-        .catch(() => caches.match("/index.html"))
+        .catch(async () => (await caches.match("/index.html")) || Response.error())
     );
     return;
   }
@@ -59,7 +64,7 @@ self.addEventListener("fetch", (event) => {
           }
           return response;
         })
-        .catch(() => cachedResponse);
+        .catch(() => cachedResponse || Response.error());
 
       return cachedResponse || networkResponse;
     })

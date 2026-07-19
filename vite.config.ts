@@ -10,6 +10,7 @@ export default defineConfig(({ mode }) => {
       host: "127.0.0.1",
       port: 5173,
       strictPort: true,
+      allowedHosts: ["unabrasive-sleekiest-edgar.ngrok-free.dev"],
       proxy: {
         "/api": {
           target: env.VITE_API_PROXY_TARGET || "http://localhost:5283",

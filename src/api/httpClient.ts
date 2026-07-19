@@ -5,6 +5,7 @@ import axios, {
 } from "axios";
 import type { AuthResponseDto } from "../types/auth";
 import { isTokenExpired } from "../utils/jwt";
+import { publishAuthenticationChange } from "./authEvents";
 
 const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 
@@ -44,14 +45,6 @@ type RetryableRequestConfig = InternalAxiosRequestConfig & {
   _expenseTrackerRetry?: boolean;
 };
 
-function notifyAuthenticationChanged(token: string | null) {
-  window.dispatchEvent(
-    new CustomEvent("expense-tracker:authentication-changed", {
-      detail: { token }
-    })
-  );
-}
-
 function isDefinitiveSessionRejection(error: unknown) {
   if (!isAxiosError(error)) {
     return false;
@@ -63,9 +56,13 @@ function isDefinitiveSessionRejection(error: unknown) {
 export function setAccessToken(token: string | null) {
   // Keep an expired access token long enough to identify the current user while
   // the refresh-cookie flow recovers the session. Expiry alone is not logout.
+  if (accessToken === token) {
+    return;
+  }
+
   accessToken = token;
   persistSessionAccessToken(accessToken);
-  notifyAuthenticationChanged(accessToken);
+  publishAuthenticationChange(accessToken);
 }
 
 export function getAccessToken() {
@@ -75,7 +72,7 @@ export function getAccessToken() {
 const sessionClient = axios.create({
   baseURL: apiBaseUrl,
   withCredentials: true,
-  timeout: 15_000,
+  timeout: 6_000,
   headers: webClientHeaders
 });
 

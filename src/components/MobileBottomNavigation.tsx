@@ -4,6 +4,7 @@ import BottomNavigationAction from "@mui/material/BottomNavigationAction";
 import Paper from "@mui/material/Paper";
 import { useLocation, useNavigate } from "react-router-dom";
 import { mobilePrimaryItems } from "../config/navigation";
+import { preloadRoute } from "../routes/routePreload";
 
 type MobileBottomNavigationProps = {
   onMore: () => void;
@@ -54,6 +55,9 @@ export function MobileBottomNavigation({ onMore }: MobileBottomNavigationProps) 
             label={item.shortLabel ?? item.label}
             value={item.path}
             icon={item.icon}
+            onMouseEnter={() => preloadRoute(item.path)}
+            onFocus={() => preloadRoute(item.path)}
+            onTouchStart={() => preloadRoute(item.path)}
           />
         ))}
         <BottomNavigationAction label="More" value="more" icon={<AppsRoundedIcon />} />
